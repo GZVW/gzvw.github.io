@@ -22,14 +22,16 @@ const APPS=[
     if(!D.kosten)return"Niet geladen";
     if(!D.personen.length)return"Nog niet aan jou gekoppeld";
     const m=vandaag().slice(0,7);
-    return "Deze maand: "+euro(D.kosten.filter(k=>k.w.datum.startsWith(m)).reduce((s,k)=>s+Math.round(k.bedrag*100),0)/100)}},
-  {naam:"Beheer",url:"#beheer",beheer:true,icoon:'<path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="8.500" cy="17" r="2.500"/>',info:()=>"Alleen voor beheerders"}
+    return "Deze maand: "+euro(D.kosten.filter(k=>k.w.datum.startsWith(m)).reduce((s,k)=>s+Math.round(k.bedrag*100),0)/100)}}
 ];
+// Een beheerder ziet alleen deze blokken
+const leden='<circle cx="9" cy="8" r="3.800"/><path d="M2.500 20c.3-4 2.800-5.800 6.500-5.800s6.200 1.800 6.500 5.800M15.500 4.600a3.600 3.600 0 0 1 0 6.800M18 14.800c2.200.7 3.400 2.400 3.600 5.200"/>';
+const kalender='<rect x="3.500" y="5" width="17" height="15.500" rx="2"/><path d="M3.500 10h17M8 2.800V7M16 2.800V7M12 12.800v5M9.500 15.300h5"/>';
 const BEHEER=[
-  ["Leden","Naam en mailadres koppelen, geldt voor alle apps","wedstrijdkosten/admin.html#personen"],
-  ["Wedstrijden","Komen ook in de agenda van alle leden","wedstrijdkosten/admin.html#wedstrijden"],
-  ["Bedragen","Kosten per wedstrijd of per persoon invullen","wedstrijdkosten/admin.html"],
-  ["Clubrecords","Records toevoegen, wijzigen of verwijderen","clubrecords/admin.html"]
+  {naam:"Leden",url:"wedstrijdkosten/admin.html#personen",icoon:leden,info:()=>"Naam en mailadres koppelen"},
+  {naam:"Wedstrijden",url:"wedstrijdkosten/admin.html#wedstrijden",icoon:kalender,info:()=>"Komen in ieders agenda"},
+  {naam:"Bedragen",url:"wedstrijdkosten/admin.html",icoon:APPS[1].icoon,info:()=>"Kosten per wedstrijd of persoon"},
+  {naam:"Clubrecords",url:"clubrecords/admin.html",icoon:APPS[0].icoon,info:()=>"Toevoegen en wijzigen"}
 ];
 
 const LEEG=()=>({personen:[],records:null,kosten:null,agenda:null,meldingen:null,gezien:"",admin:false});
@@ -101,14 +103,13 @@ $("wwForm").onsubmit=async e=>{
   if(error)return meld($("wwMsg"),fout(error));
   $("ww3").value="";meld($("wwMsg"),"Je nieuwe wachtwoord is opgeslagen. Het geldt voor alle apps.",true);
 };
-$("uitlog").onclick=()=>sb.auth.signOut({scope:"local"});
 
 function toon(sessie){
   const binnen=!!sessie&&!herstel;
   $("loginBox").hidden=!!sessie;$("herstelBox").hidden=!(sessie&&herstel);
-  $("inhoud").hidden=$("uitlog").hidden=!binnen;HMenu.toon(binnen);
+  $("inhoud").hidden=!binnen;HMenu.toon(binnen);
   if(!sessie){gebruiker=null;klaar=false;D=LEEG();$("hoi").textContent="";$("zoek").value="";HMenu.ongelezen(0);
-    ["blokken","zoekUit","agendaUit","meldUit","gegevens","mijnRecords","beheerUit"].forEach(i=>$(i).innerHTML="");$("wwMsg").textContent="";return}
+    ["blokken","zoekUit","agendaUit","meldUit","gegevens","mijnRecords"].forEach(i=>$(i).innerHTML="");$("wwMsg").textContent="";return}
   if(binnen&&gebruiker?.id!==sessie.user.id){gebruiker=sessie.user;klaar=false;D=LEEG();render();laad()}
 }
 
@@ -146,24 +147,24 @@ async function laad(){
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&gebruiker&&Date.now()-geladenOp>60000)laad()});
 
 /* ---- Pagina's ---- */
-const PAGINAS=["home","zoeken","agenda","meldingen","profiel","beheer"];
-const pagina=()=>{const p=location.hash.slice(1);return PAGINAS.includes(p)&&(p!=="beheer"||D.admin||!klaar)?p:"home"};
+const PAGINAS=["home","zoeken","agenda","meldingen","profiel"];
+const pagina=()=>{const p=location.hash.slice(1);return PAGINAS.includes(p)?p:"home"};
 const wacht=()=>`<p class="leegtekst">${klaar?"Dit kon niet worden geladen. Probeer het later opnieuw.":"Laden..."}</p>`;
 const voornamen=()=>{const v=D.personen.map(p=>p.naam.trim().split(/\s+/)[0]);return v.length>2?"":v.join(" en ")};
 
 function render(){
   if(!gebruiker)return;
   const p=pagina();
-  PAGINAS.forEach(x=>$("p-"+x).hidden=x!==p);HMenu.actief(p==="beheer"?"home":p);
+  PAGINAS.forEach(x=>$("p-"+x).hidden=x!==p);HMenu.actief(p);
   $("hoi").textContent=("Hoi "+voornamen()).trim();
   if(klaar)HMenu.ongelezen(nieuw().length);
-  ({home,zoeken,agenda,meldingen,profiel,beheer})[p]();
+  ({home,zoeken,agenda,meldingen,profiel})[p]();
 }
 addEventListener("hashchange",()=>{render();scrollTo(0,0)});
 
 function home(){
-  const apps=APPS.filter(a=>!a.beheer||D.admin);
-  $("blokken").innerHTML=apps.map(a=>`<a class="blok" href="${a.url}">${svg(a.icoon)}<b>${esc(a.naam)}</b><small>${klaar?esc(a.info()):""}</small></a>`).join("")
+  const apps=!klaar?[]:D.admin?BEHEER:APPS;
+  $("blokken").innerHTML=apps.map(a=>`<a class="blok" href="${a.url}">${svg(a.icoon)}<b>${esc(a.naam)}</b><small>${esc(a.info())}</small></a>`).join("")
     +'<div class="blok leeg" aria-hidden="true"></div>'.repeat(Math.max(0,AANTAL-apps.length));
 }
 const recordRij=(r,naam=true)=>`<div class="rij twee"><div><b>${esc(r.afstand)}m ${esc(r.slag.toLowerCase())}</b><small>${naam?esc(r.naam)+"<br>":""}${esc(r.categorie)}, ${esc(r.baan)}${r.datum?", "+datumNL(r.datum):""}</small></div><div class="r">${esc(r.tijd)}</div></div>`;
@@ -218,7 +219,6 @@ function profiel(){
   const namen=D.personen.map(p=>norm(p.naam)),r=D.records.filter(x=>namen.some(n=>norm(x.naam).includes(n))).sort((a,b)=>String(b.datum||"").localeCompare(String(a.datum||"")));
   $("mijnRecords").innerHTML=r.length?`<div class="lijst">${r.map(x=>recordRij(x,namen.length>1)).join("")}</div>`:'<p class="leegtekst">Er staan geen clubrecords op jouw naam.</p>';
 }
-function beheer(){$("beheerUit").innerHTML=D.admin?BEHEER.map(([n,t,u])=>`<a class="rij twee" href="${u}"><div><b>${n}</b><small>${t}</small></div><span aria-hidden="true">›</span></a>`).join(""):""}
 
 /* ---- Start ---- */
 $("merk").textContent=CONFIG.CLUBNAAM;HMenu.toon(false);zetModus("in");
