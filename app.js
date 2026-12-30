@@ -24,7 +24,7 @@ const APPS=[
     const m=vandaag().slice(0,7);
     return "Deze maand: "+euro(D.kosten.filter(k=>k.w.datum.startsWith(m)).reduce((s,k)=>s+Math.round(k.bedrag*100),0)/100)}}
 ];
-// Het hoofdaccount ziet alleen deze blokken; een lid dat beheerder is ziet ze naast de gewone blokken
+// Een beheerder ziet alleen deze blokken; een semi-beheerder ziet ze naast de gewone blokken
 const leden='<circle cx="9" cy="8" r="3.800"/><path d="M2.500 20c.3-4 2.800-5.800 6.500-5.800s6.200 1.800 6.500 5.800M15.500 4.600a3.600 3.600 0 0 1 0 6.800M18 14.800c2.200.7 3.400 2.400 3.600 5.200"/>';
 const kalender='<rect x="3.500" y="5" width="17" height="15.500" rx="2"/><path d="M3.500 10h17M8 2.800V7M16 2.800V7M12 12.800v5M9.500 15.300h5"/>';
 const BEHEER=[
@@ -34,7 +34,7 @@ const BEHEER=[
   {naam:"Clubrecords",url:"clubrecords/admin.html",icoon:APPS[0].icoon,info:()=>"Toevoegen en wijzigen"}
 ];
 
-const LEEG=()=>({personen:[],records:null,kosten:null,agenda:null,meldingen:null,gezien:"",admin:false,hoofd:true,status:null,aanvragen:0});
+const LEEG=()=>({personen:[],records:null,kosten:null,agenda:null,meldingen:null,gezien:"",admin:false,hoofd:true,rol:null,status:null,aanvragen:0});
 let D=LEEG(),gebruiker=null,klaar=false,geladenOp=0,modus="in",herstel=/type=recovery/.test(location.hash);
 const THUIS=location.origin+location.pathname.replace(/index\.html$/,"");
 
@@ -155,6 +155,7 @@ async function laad(){
     pak(sb.rpc("is_admin")).then(r=>N.admin=r===true),
     pak(sb.rpc("hm_mijn_status")).then(r=>N.status=r),
     pak(sb.rpc("hm_aanvragen_lijst")).then(r=>N.aanvragen=r.filter(x=>!x.afgewezen).length),
+    pak(sb.rpc("hm_mijn_rol")).then(r=>N.rol=r),
     pak(sb.rpc("hm_is_hoofdbeheerder")).then(r=>N.hoofd=r===true),
     Promise.all([pak(sb.from("hm_meldingen").select("id,soort,titel,tekst,gemaakt").order("gemaakt",{ascending:false}).limit(50)),
       pak(sb.from("hm_gezien").select("tot").maybeSingle())]).then(([m,g])=>{N.meldingen=m;N.gezien=g?.tot||gebruiker.created_at})
@@ -205,7 +206,7 @@ function render(){
 addEventListener("hashchange",()=>{render();scrollTo(0,0)});
 
 function home(){
-  const apps=!klaar?[]:!D.admin?APPS:D.hoofd?BEHEER:[...APPS,...BEHEER.map(b=>b.naam==="Clubrecords"?{...b,naam:"Records beheren"}:b)];
+  const apps=!klaar?[]:!D.admin?APPS:(D.rol?D.rol!=="semi":D.hoofd)?BEHEER:[...APPS,...BEHEER.map(b=>b.naam==="Clubrecords"?{...b,naam:"Records beheren"}:b)];
   $("blokken").innerHTML=apps.map(a=>`<a class="blok${a.let?.()?" attentie":""}" href="${a.url}">${svg(a.icoon)}<b>${esc(a.naam)}</b><small>${esc(a.info())}</small></a>`).join("")
     +'<div class="blok leeg" aria-hidden="true"></div>'.repeat(Math.max(0,AANTAL-apps.length));
 }
@@ -244,19 +245,31 @@ const nieuw=()=>(D.meldingen||[]).filter(m=>Date.parse(m.gemaakt)>Date.parse(D.g
 async function meldingen(){
   if(!D.meldingen){$("meldUit").innerHTML=wacht();return}
   const n=new Set(nieuw().map(m=>m.id));
-  $("meldUit").innerHTML=D.meldingen.length?`<div class="lijst">${D.meldingen.map(m=>`<a class="rij twee ${n.has(m.id)?"nieuw":""}" href="${m.soort==="kosten"?"wedstrijdkosten/":"clubrecords/"}"><div><b>${esc(m.titel)}</b><small>${esc(m.tekst)}</small></div><small>${datumNL(new Date(m.gemaakt).toLocaleDateString("sv"))}</small></a>`).join("")}</div>`
-    :'<p class="leegtekst">Nog geen meldingen. Nieuwe clubrecords en nieuwe kosten verschijnen hier.</p>';
+  $("meldUit").innerHTML=D.meldingen.length?`<div class="lijst">${D.meldingen.map(m=>`<div class="rij metknop ${n.has(m.id)?"nieuw":""}"><a href="${m.soort==="kosten"?"wedstrijdkosten/":"clubrecords/"}"><b>${esc(m.titel)}</b><small>${esc(m.tekst)}</small><small>${datumNL(new Date(m.gemaakt).toLocaleDateString("sv"))}</small></a><button type="button" class="kruis" data-weg="${m.id}" aria-label="Verwijder melding: ${esc(m.titel)}, ${esc(m.tekst)}">${svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button></div>`).join("")}</div><p id="meldMsg" role="status"></p><button type="button" class="link" data-weg="alle">Alle meldingen verwijderen</button>`
+    :'<p class="leegtekst">Geen meldingen. Nieuwe clubrecords en nieuwe kosten verschijnen hier.</p>';
   if(!n.size)return;
   const tot=D.meldingen[0].gemaakt,{error}=await sb.from("hm_gezien").upsert({user_id:gebruiker.id,tot});
   if(!error){D.gezien=tot;HMenu.ongelezen(0)}
 }
+
+$("meldUit").onclick=async e=>{
+  const k=e.target.closest("[data-weg]");if(!k)return;
+  const alle=k.dataset.weg==="alle",id=alle?null:+k.dataset.weg;
+  if(alle&&!confirm("Alle meldingen verwijderen? Dit geldt alleen voor jou."))return;
+  k.disabled=true;
+  const {error}=await sb.rpc("hm_wis_meldingen",{p_id:id});
+  if(error){k.disabled=false;return meld($("meldMsg"),error.code==="PGRST202"?"Verwijderen kan nog niet. Voer eerst rollen-en-meldingen.sql uit in Supabase.":fout(error))}
+  if(!D.meldingen)return;
+  D.meldingen=alle?[]:D.meldingen.filter(m=>m.id!==id);
+  HMenu.ongelezen(nieuw().length);meldingen();
+};
 
 const norm=s=>" "+String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim()+" ";
 function profiel(){
   $("backupVak").hidden=!D.admin;$("herstelVak").hidden=!(D.admin&&D.hoofd);if(D.admin)toonLaatst();
   $("wwUser").value=gebruiker.email;
   $("gegevens").innerHTML=`<div><dt>Naam</dt><dd>${klaar?D.personen.map(p=>esc(p.naam)).join("<br>")||"Nog niet gekoppeld<small>Vraag een beheerder om je mailadres te koppelen.</small>":"Laden..."}</dd></div>
-    <div><dt>Mailadres</dt><dd>${esc(gebruiker.email)}</dd></div>${D.admin?"<div><dt>Rol</dt><dd>Beheerder</dd></div>":""}
+    <div><dt>Mailadres</dt><dd>${esc(gebruiker.email)}</dd></div>${D.admin?`<div><dt>Rol</dt><dd>${D.hoofd?"Hoofdbeheerder":D.rol==="semi"?"Semi-beheerder":"Beheerder"}</dd></div>`:""}
     <p class="stil">Klopt je naam of mailadres niet? Geef het door aan een beheerder.</p>`;
   if(!D.records){$("mijnRecords").innerHTML=wacht();return}
   const namen=D.personen.map(p=>norm(p.naam)),r=D.records.filter(x=>namen.some(n=>norm(x.naam).includes(n))).sort((a,b)=>String(b.datum||"").localeCompare(String(a.datum||"")));
@@ -292,10 +305,10 @@ function maakZip(bestanden){ // zip zonder compressie
 async function maakBackup(naam){
     // Lukt één onderdeel niet, dan komt er geen back-up: een halve is erger dan geen
     const [leden,wedstrijden,kosten,records,bh]=await Promise.all([alles("wk_personen","*"),alles("wk_wedstrijden","*"),alles("wk_kosten","*"),alles("records","*"),pak(sb.from("hm_beheerders").select("*"))]);
-    const L=new Map(leden.map(x=>[x.id,x])),W=new Map(wedstrijden.map(x=>[x.id,x])),B=new Set(bh.map(x=>x.persoon_id));
+    const L=new Map(leden.map(x=>[x.id,x])),R=new Map(bh.map(x=>[x.persoon_id,x.semi===false?"beheerder":"semi-beheerder"])),W=new Map(wedstrijden.map(x=>[x.id,x]));
     const geld=n=>Number(n).toFixed(2).replace(".",","),op=k=>(a,b)=>String(a[k]||"").localeCompare(String(b[k]||""),"nl");
     const zip=maakZip([
-      ["leden.csv",csv(["Naam","Mailadres","Beheerder","Niet in keuzelijsten"],[...leden].sort(op("naam")).map(p=>[p.naam,p.email,B.has(p.id)?"ja":"nee",p.verborgen?"ja":"nee"]))],
+      ["leden.csv",csv(["Naam","Mailadres","Rol","Niet in keuzelijsten"],[...leden].sort(op("naam")).map(p=>[p.naam,p.email,R.get(p.id)||"lid",p.verborgen?"ja":"nee"]))],
       ["wedstrijden.csv",csv(["Datum","Naam","Plaats"],[...wedstrijden].sort(op("datum")).map(w=>[w.datum,w.naam,w.plaats]))],
       ["bedragen.csv",csv(["Datum","Wedstrijd","Naam","Bedrag","Opmerking"],kosten.map(k=>({k,w:W.get(k.wedstrijd_id)||{},p:L.get(k.persoon_id)||{}})).sort((a,b)=>op("datum")(a.w,b.w)||op("naam")(a.p,b.p)).map(({k,w,p})=>[w.datum,w.naam,p.naam,geld(k.bedrag),k.opmerking]))],
       ["clubrecords.csv",csv(["Categorie","Baan","Slag","Afstand","Naam","Tijd","Datum","Plaats"],[...records].sort((a,b)=>op("categorie")(a,b)||op("baan")(a,b)||op("slag")(a,b)||a.afstand-b.afstand).map(r=>[r.categorie,r.baan,r.slag,r.afstand,r.naam,r.tijd,r.datum,r.plaats]))],

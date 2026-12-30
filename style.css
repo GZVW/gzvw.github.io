@@ -58,3 +58,8 @@ details{margin-top:22px}summary{cursor:pointer;font-weight:700;padding:10px 4px}
 .verg th,.verg td{text-align:right;padding:8px 4px;border-top:1px solid var(--lijn)}.verg th:first-child,.verg td:first-child{text-align:left}.verg thead th{border-top:0;color:var(--stil);font-weight:600}
 .waarsch{background:#fff3d6;color:#5b3d00;border:1px solid #e9a800;border-radius:12px;padding:12px 14px;font-size:.9rem;margin:16px 0 0}
 main .gevaar{background:#b3261e;color:#fff}
+.rij.metknop{grid-template-columns:minmax(0,1fr) auto;padding:0;gap:0}
+.rij.metknop a{color:inherit;text-decoration:none;padding:13px 0 13px 16px;overflow-wrap:anywhere}
+.kruis{background:none;border:0;color:var(--stil);width:52px;min-height:52px;align-self:stretch;display:grid;place-items:center;cursor:pointer}
+.kruis svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.kruis:disabled{opacity:.4}
