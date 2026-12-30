@@ -27,6 +27,10 @@ body.hm-aan{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 body.hm-aan .balk{bottom:calc(82px + env(safe-area-inset-bottom))}
 @media (prefers-color-scheme:dark){.hm-balk{background:#15191d;border-color:#2b3137}.hm-balk a,.hm-balk button{color:#b3b8bd}.hm-balk svg{stroke:#e9ebed}
 .hm-balk a[aria-current]{background:#2b3566;color:#cdd6ff}.hm-balk a[aria-current] svg{stroke:#cdd6ff}}
+.hm-wissel{display:flex;justify-content:center;gap:6px;margin-top:10px}
+header .hm-wissel a{margin:0;padding:7px 13px;white-space:nowrap}
+header .hm-wissel a[aria-current]{background:#fff;border-color:#fff;color:#0c1f34}
+@media (max-width:399px){.hm-wissel{gap:4px;margin-left:-8px;margin-right:-8px}header .hm-wissel a{padding:7px 9px;font-size:min(.8rem,3.700vw)}}
 @media print{.hm-balk{display:none}}`;
   document.head.append(css);
   const nav=document.createElement("nav");
@@ -42,6 +46,15 @@ body.hm-aan .balk{bottom:calc(82px + env(safe-area-inset-bottom))}
     try{localStorage.setItem("hm-ongelezen",0)}catch(e){}
     location.replace(basis);
   };
+  // In de beheervensters: bovenin snel wisselen tussen de onderdelen
+  const oud=/\/admin\.html$/.test(location.pathname)&&document.querySelector("header a");
+  if(oud){
+    const hier=location.pathname.includes("/clubrecords/")?"records":new URLSearchParams(location.search).get("v")||location.hash.slice(1)||"bedragen";
+    const w=document.createElement("nav");w.className="hm-wissel";w.setAttribute("aria-label","Beheer");
+    w.innerHTML=[["personen","Leden"],["wedstrijden","Wedstrijden"],["bedragen","Bedragen"],["records","Records"]].map(([v,n])=>
+      `<a href="${basis}${v==="records"?"clubrecords/admin.html":"wedstrijdkosten/admin.html?v="+v}"${v===hier?' aria-current="page"':""}>${n}</a>`).join("");
+    oud.replaceWith(w);
+  }
   // In de apps: geen uitlogknop als er niemand is ingelogd
   if(typeof sb!=="undefined"){uit.hidden=true;sb.auth.onAuthStateChange((ev,s)=>{uit.hidden=!s})}
   window.HMenu={

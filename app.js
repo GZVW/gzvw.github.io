@@ -24,17 +24,17 @@ const APPS=[
     const m=vandaag().slice(0,7);
     return "Deze maand: "+euro(D.kosten.filter(k=>k.w.datum.startsWith(m)).reduce((s,k)=>s+Math.round(k.bedrag*100),0)/100)}}
 ];
-// Een beheerder ziet alleen deze blokken
+// Het hoofdaccount ziet alleen deze blokken; een lid dat beheerder is ziet ze naast de gewone blokken
 const leden='<circle cx="9" cy="8" r="3.800"/><path d="M2.500 20c.3-4 2.800-5.800 6.500-5.800s6.200 1.800 6.500 5.800M15.500 4.600a3.600 3.600 0 0 1 0 6.800M18 14.800c2.200.7 3.400 2.400 3.600 5.200"/>';
 const kalender='<rect x="3.500" y="5" width="17" height="15.500" rx="2"/><path d="M3.500 10h17M8 2.800V7M16 2.800V7M12 12.800v5M9.500 15.300h5"/>';
 const BEHEER=[
-  {naam:"Leden",url:"wedstrijdkosten/admin.html#personen",icoon:leden,info:()=>"Naam en mailadres koppelen"},
-  {naam:"Wedstrijden",url:"wedstrijdkosten/admin.html#wedstrijden",icoon:kalender,info:()=>"Komen in ieders agenda"},
-  {naam:"Bedragen",url:"wedstrijdkosten/admin.html",icoon:APPS[1].icoon,info:()=>"Kosten per wedstrijd of persoon"},
+  {naam:"Leden",url:"wedstrijdkosten/admin.html?v=personen",icoon:leden,info:()=>"Naam en mailadres koppelen"},
+  {naam:"Wedstrijden",url:"wedstrijdkosten/admin.html?v=wedstrijden",icoon:kalender,info:()=>"Komen in ieders agenda"},
+  {naam:"Bedragen",url:"wedstrijdkosten/admin.html?v=bedragen",icoon:APPS[1].icoon,info:()=>"Kosten per wedstrijd of persoon"},
   {naam:"Clubrecords",url:"clubrecords/admin.html",icoon:APPS[0].icoon,info:()=>"Toevoegen en wijzigen"}
 ];
 
-const LEEG=()=>({personen:[],records:null,kosten:null,agenda:null,meldingen:null,gezien:"",admin:false});
+const LEEG=()=>({personen:[],records:null,kosten:null,agenda:null,meldingen:null,gezien:"",admin:false,hoofd:true});
 let D=LEEG(),gebruiker=null,klaar=false,geladenOp=0,modus="in",herstel=/type=recovery/.test(location.hash);
 const THUIS=location.origin+location.pathname.replace(/index\.html$/,"");
 
@@ -138,6 +138,7 @@ async function laad(){
     alles("records","*").then(r=>N.records=r),
     alles("wk_wedstrijden","id,naam,datum,plaats").then(r=>N.agenda=r),
     pak(sb.rpc("is_admin")).then(r=>N.admin=r===true),
+    pak(sb.rpc("hm_is_hoofdbeheerder")).then(r=>N.hoofd=r===true),
     Promise.all([pak(sb.from("hm_meldingen").select("id,soort,titel,tekst,gemaakt").order("gemaakt",{ascending:false}).limit(50)),
       pak(sb.from("hm_gezien").select("tot").maybeSingle())]).then(([m,g])=>{N.meldingen=m;N.gezien=g?.tot||gebruiker.created_at})
   ]);
@@ -163,7 +164,7 @@ function render(){
 addEventListener("hashchange",()=>{render();scrollTo(0,0)});
 
 function home(){
-  const apps=!klaar?[]:D.admin?BEHEER:APPS;
+  const apps=!klaar?[]:!D.admin?APPS:D.hoofd?BEHEER:[...APPS,...BEHEER.map(b=>b.naam==="Clubrecords"?{...b,naam:"Records beheren"}:b)];
   $("blokken").innerHTML=apps.map(a=>`<a class="blok" href="${a.url}">${svg(a.icoon)}<b>${esc(a.naam)}</b><small>${esc(a.info())}</small></a>`).join("")
     +'<div class="blok leeg" aria-hidden="true"></div>'.repeat(Math.max(0,AANTAL-apps.length));
 }
