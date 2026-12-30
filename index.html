@@ -10,7 +10,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#0c1f34">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <header class="top"><a class="merk" href="#home"><img src="logo-gzvw.png" width="48" height="48" alt="GZVW"></a><h1 id="hoi"></h1></header>
@@ -58,6 +58,28 @@
       <h2 class="kop">Profiel</h2>
       <dl class="vak gegevens" id="gegevens"></dl>
       <h3>Mijn clubrecords</h3><div id="mijnRecords"></div>
+      <div id="backupVak" hidden>
+        <h3>Back-up</h3>
+        <div class="vak">
+          <p class="stil" style="margin-top:0">Download alle leden, wedstrijden, bedragen en clubrecords in één zipbestand. Bewaar het op een veilige plek: er staan persoonsgegevens in.</p>
+          <button type="button" class="pil breed" id="backupKnop">Back-up downloaden</button><p id="backupMsg" role="status"></p>
+          <p class="stil" id="backupLaatst"></p>
+        </div>
+        <div id="herstelVak" hidden>
+          <h3>Back-up terugzetten</h3>
+          <div class="vak">
+            <p class="stil" style="margin-top:0">Zet alles terug zoals het was op het moment van de back-up. Kies het zipbestand; je ziet eerst wat er verandert.</p>
+            <label for="herstelBestand">Back-upbestand</label><input id="herstelBestand" type="file" accept=".zip,.json">
+            <div id="herstelUitleg" hidden>
+              <table class="verg" id="herstelTabel"></table>
+              <p class="waarsch"><b>Alles wat na deze back-up is ingevoerd of gewijzigd, verdwijnt.</b> Leden die er toen nog niet waren, moeten opnieuw toegang vragen. Er wordt eerst automatisch een back-up van de huidige gegevens gedownload.</p>
+              <label for="herstelWoord">Typ HERSTELLEN om door te gaan</label><input id="herstelWoord" autocomplete="off" autocapitalize="characters">
+              <button type="button" class="pil breed gevaar" id="herstelKnop" disabled>Back-up terugzetten</button>
+            </div>
+            <p id="herstelStatus" role="status"></p>
+          </div>
+        </div>
+      </div>
       <h3>Wachtwoord wijzigen</h3>
       <form class="vak" id="wwForm">
         <input type="email" id="wwUser" autocomplete="username" hidden>
@@ -68,9 +90,9 @@
 
   </div>
 </main>
-<script src="supabase.js?v=10"></script>
-<script src="config.js?v=10"></script>
-<script src="menu.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="supabase.js?v=12"></script>
+<script src="config.js?v=12"></script>
+<script src="menu.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

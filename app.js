@@ -124,7 +124,7 @@ function toon(sessie){
   $("loginBox").hidden=!!sessie;$("herstelBox").hidden=!(sessie&&herstel);$("wachtBox").hidden=true;
   $("inhoud").hidden=!binnen;HMenu.toon(binnen);
   if(!sessie){gebruiker=null;klaar=false;D=LEEG();$("hoi").textContent="";$("zoek").value="";HMenu.ongelezen(0);
-    ["blokken","zoekUit","agendaUit","meldUit","gegevens","mijnRecords"].forEach(i=>$(i).innerHTML="");$("wwMsg").textContent="";return}
+    ["blokken","zoekUit","agendaUit","meldUit","gegevens","mijnRecords"].forEach(i=>$(i).innerHTML="");$("wwMsg").textContent=$("backupMsg").textContent=$("herstelStatus").textContent="";wisHerstel();$("herstelBestand").value="";return}
   if(binnen&&gebruiker?.id!==sessie.user.id){gebruiker=sessie.user;klaar=false;D=LEEG();render();laad()}
 }
 
@@ -253,6 +253,7 @@ async function meldingen(){
 
 const norm=s=>" "+String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim()+" ";
 function profiel(){
+  $("backupVak").hidden=!D.admin;$("herstelVak").hidden=!(D.admin&&D.hoofd);if(D.admin)toonLaatst();
   $("wwUser").value=gebruiker.email;
   $("gegevens").innerHTML=`<div><dt>Naam</dt><dd>${klaar?D.personen.map(p=>esc(p.naam)).join("<br>")||"Nog niet gekoppeld<small>Vraag een beheerder om je mailadres te koppelen.</small>":"Laden..."}</dd></div>
     <div><dt>Mailadres</dt><dd>${esc(gebruiker.email)}</dd></div>${D.admin?"<div><dt>Rol</dt><dd>Beheerder</dd></div>":""}
@@ -261,6 +262,106 @@ function profiel(){
   const namen=D.personen.map(p=>norm(p.naam)),r=D.records.filter(x=>namen.some(n=>norm(x.naam).includes(n))).sort((a,b)=>String(b.datum||"").localeCompare(String(a.datum||"")));
   $("mijnRecords").innerHTML=r.length?`<div class="lijst">${r.map(x=>recordRij(x,namen.length>1)).join("")}</div>`:'<p class="leegtekst">Er staan geen clubrecords op jouw naam.</p>';
 }
+
+/* ---- Back-up (alleen beheerders) ---- */
+function toonLaatst(){let d=null;try{d=localStorage.getItem("hm-backup")}catch(e){}
+  $("backupLaatst").textContent=d?`Laatste back-up op dit apparaat: ${datumNL(d)}.`:"Op dit apparaat is nog geen back-up gemaakt."}
+// Puntkomma's en een BOM, zodat Excel in het Nederlands het goed opent
+function csv(koppen,rijen){
+  const cel=v=>{v=v==null?"":String(v);
+    if(/^[=+\-@\t\r]/.test(v))v="'"+v; // voorkomt dat een ingetypte naam in Excel als formule draait
+    return /[;"\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  return "\ufeff"+[koppen,...rijen].map(r=>r.map(cel).join(";")).join("\r\n")+"\r\n";
+}
+function maakZip(bestanden){ // zip zonder compressie
+  const tab=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
+  const crc=b=>{let c=-1;for(const x of b)c=tab[(c^x)&255]^(c>>>8);return(c^-1)>>>0};
+  const nu=new Date(),tijd=nu.getHours()<<11|nu.getMinutes()<<5|nu.getSeconds()>>1,dag=(nu.getFullYear()-1980)<<9|(nu.getMonth()+1)<<5|nu.getDate();
+  const bytes=(...v)=>{const u=new Uint8Array(v.reduce((s,[,n])=>s+n,0)),d=new DataView(u.buffer);let p=0;for(const [x,n] of v){n===4?d.setUint32(p,x,true):d.setUint16(p,x,true);p+=n}return u};
+  const enc=new TextEncoder(),delen=[],index=[];let plek=0;
+  for(const [naam,tekst] of bestanden){
+    const n=enc.encode(naam),b=enc.encode(tekst),kern=[[20,2],[0x800,2],[0,2],[tijd,2],[dag,2],[crc(b),4],[b.length,4],[b.length,4],[n.length,2],[0,2]];
+    const kop=bytes([0x04034b50,4],...kern);
+    delen.push(kop,n,b);
+    index.push(bytes([0x02014b50,4],[20,2],...kern,[0,2],[0,2],[0,2],[0,4],[plek,4]),n);
+    plek+=kop.length+n.length+b.length;
+  }
+  const lang=index.reduce((s,x)=>s+x.length,0);
+  return new Blob([...delen,...index,bytes([0x06054b50,4],[0,2],[0,2],[bestanden.length,2],[bestanden.length,2],[lang,4],[plek,4],[0,2])],{type:"application/zip"});
+}
+async function maakBackup(naam){
+    // Lukt één onderdeel niet, dan komt er geen back-up: een halve is erger dan geen
+    const [leden,wedstrijden,kosten,records,bh]=await Promise.all([alles("wk_personen","*"),alles("wk_wedstrijden","*"),alles("wk_kosten","*"),alles("records","*"),pak(sb.from("hm_beheerders").select("*"))]);
+    const L=new Map(leden.map(x=>[x.id,x])),W=new Map(wedstrijden.map(x=>[x.id,x])),B=new Set(bh.map(x=>x.persoon_id));
+    const geld=n=>Number(n).toFixed(2).replace(".",","),op=k=>(a,b)=>String(a[k]||"").localeCompare(String(b[k]||""),"nl");
+    const zip=maakZip([
+      ["leden.csv",csv(["Naam","Mailadres","Beheerder","Niet in keuzelijsten"],[...leden].sort(op("naam")).map(p=>[p.naam,p.email,B.has(p.id)?"ja":"nee",p.verborgen?"ja":"nee"]))],
+      ["wedstrijden.csv",csv(["Datum","Naam","Plaats"],[...wedstrijden].sort(op("datum")).map(w=>[w.datum,w.naam,w.plaats]))],
+      ["bedragen.csv",csv(["Datum","Wedstrijd","Naam","Bedrag","Opmerking"],kosten.map(k=>({k,w:W.get(k.wedstrijd_id)||{},p:L.get(k.persoon_id)||{}})).sort((a,b)=>op("datum")(a.w,b.w)||op("naam")(a.p,b.p)).map(({k,w,p})=>[w.datum,w.naam,p.naam,geld(k.bedrag),k.opmerking]))],
+      ["clubrecords.csv",csv(["Categorie","Baan","Slag","Afstand","Naam","Tijd","Datum","Plaats"],[...records].sort((a,b)=>op("categorie")(a,b)||op("baan")(a,b)||op("slag")(a,b)||a.afstand-b.afstand).map(r=>[r.categorie,r.baan,r.slag,r.afstand,r.naam,r.tijd,r.datum,r.plaats]))],
+      ["alles.json",JSON.stringify({gemaakt:new Date().toISOString(),wk_personen:leden,wk_wedstrijden:wedstrijden,wk_kosten:kosten,records,hm_beheerders:bh},null,1)]
+    ]);
+    const a=document.createElement("a");a.href=URL.createObjectURL(zip);a.download=naam;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    return {wk_personen:leden.length,wk_wedstrijden:wedstrijden.length,wk_kosten:kosten.length,records:records.length};
+}
+$("backupKnop").onclick=async()=>{
+  const msg=$("backupMsg"),knop=$("backupKnop");msg.textContent="";knop.disabled=true;knop.textContent="Bezig...";
+  try{
+    const n=await maakBackup(`gzvw-backup-${vandaag()}.zip`);
+    try{localStorage.setItem("hm-backup",vandaag())}catch(e){}
+    toonLaatst();meld(msg,`Klaar: ${tel(n)}.`,true);
+  }catch(e){meld(msg,"De back-up is niet gemaakt. "+fout(e))}
+  finally{knop.disabled=false;knop.textContent="Back-up downloaden"}
+};
+const SOORTEN=[["wk_personen","Leden","lid","leden"],["wk_wedstrijden","Wedstrijden","wedstrijd","wedstrijden"],["wk_kosten","Bedragen","bedrag","bedragen"],["records","Clubrecords","clubrecord","clubrecords"]];
+const tel=n=>SOORTEN.map(([k,,een,meer])=>`${n[k]} ${n[k]===1?een:meer}`).join(", ").replace(/, ([^,]*)$/," en $1");
+
+/* ---- Back-up terugzetten (alleen het hoofdaccount) ---- */
+let herstelData=null;
+async function leesUitZip(buf,zoek){
+  const d=new DataView(buf),dec=new TextDecoder();let e=buf.byteLength-22;
+  while(e>=0&&d.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw Error("geen zip");
+  let p=d.getUint32(e+16,true);
+  for(let i=d.getUint16(e+10,true);i>0;i--){
+    const methode=d.getUint16(p+10,true),lang=d.getUint32(p+20,true),n=d.getUint16(p+28,true),x=d.getUint16(p+30,true),c=d.getUint16(p+32,true),kop=d.getUint32(p+42,true);
+    if(dec.decode(new Uint8Array(buf,p+46,n)).split("/").pop()===zoek){
+      const s=kop+30+d.getUint16(kop+26,true)+d.getUint16(kop+28,true),deel=new Blob([new Uint8Array(buf,s,lang)]);
+      return methode?new Response(deel.stream().pipeThrough(new DecompressionStream("deflate-raw"))).text():deel.text();
+    }
+    p+=46+n+x+c;
+  }
+  throw Error("bestand ontbreekt");
+}
+function wisHerstel(){herstelData=null;$("herstelUitleg").hidden=true;$("herstelWoord").value="";$("herstelKnop").disabled=true;$("herstelTabel").innerHTML=""}
+$("herstelBestand").onchange=async()=>{
+  const f=$("herstelBestand").files[0],msg=$("herstelStatus");wisHerstel();msg.textContent="";if(!f)return;
+  let x;
+  try{
+    if(f.size>50e6)throw Error("te groot");
+    x=JSON.parse(/\.json$/i.test(f.name)?await f.text():await leesUitZip(await f.arrayBuffer(),"alles.json"));
+    if(![...SOORTEN.map(s=>s[0]),"hm_beheerders"].every(k=>Array.isArray(x[k]))||isNaN(Date.parse(x.gemaakt)))throw Error("onvolledig");
+  }catch(e){return meld(msg,"Dit is geen geldige back-up van het portaal. Kies het zipbestand dat je hier hebt gedownload.")}
+  try{
+    const nu=await Promise.all(SOORTEN.map(async([k])=>{const {count,error}=await sb.from(k).select("id",{count:"exact",head:true});if(error)throw error;return count}));
+    const m=new Date(x.gemaakt);
+    $("herstelTabel").innerHTML=`<thead><tr><th></th><th>Nu</th><th>Back-up</th></tr></thead><tbody>${SOORTEN.map(([k,n],i)=>`<tr><td>${n}</td><td>${nu[i]}</td><td>${x[k].length}</td></tr>`).join("")}<tr><td>Gemaakt op</td><td colspan="2">${datumNL(m.toLocaleDateString("sv"))}, ${m.toLocaleTimeString("nl-NL",{hour:"2-digit",minute:"2-digit"})}</td></tr></tbody>`;
+    herstelData=x;$("herstelUitleg").hidden=false;
+  }catch(e){meld(msg,fout(e))}
+};
+$("herstelWoord").oninput=()=>{$("herstelKnop").disabled=!herstelData||$("herstelWoord").value.trim().toUpperCase()!=="HERSTELLEN"};
+$("herstelKnop").onclick=async()=>{
+  const msg=$("herstelStatus"),knop=$("herstelKnop"),d=herstelData;if(!d)return;
+  msg.textContent="";knop.disabled=$("herstelBestand").disabled=true;knop.textContent="Bezig, sluit dit scherm niet...";
+  try{
+    try{await maakBackup(`gzvw-voor-herstel-${vandaag()}-${new Date().toTimeString().slice(0,5).replace(":","")}.zip`)}
+    catch(e){return meld(msg,"Er is niets veranderd, want de back-up van nu kon niet worden gemaakt. "+fout(e))}
+    const {data,error}=await sb.rpc("hm_herstel",{p_data:d});
+    if(error)return meld(msg,error.code==="PGRST202"?"Er is niets veranderd. Voer eerst herstel.sql uit in Supabase.":/fetch|load failed|network/i.test(error.message||"")?"De verbinding viel weg. Controleer bij Leden en Records of de back-up is teruggezet voordat je het opnieuw probeert.":"Er is niets veranderd. "+fout(error));
+    wisHerstel();$("herstelBestand").value="";
+    await laad();meld(msg,`De back-up is teruggezet: ${tel(data)}.`,true);
+  }finally{knop.textContent="Back-up terugzetten";$("herstelBestand").disabled=false;$("herstelWoord").oninput()}
+};
 
 /* ---- Start ---- */
 HMenu.toon(false);zetModus(new URLSearchParams(location.search).has("nieuw")?"nieuw":"in");
