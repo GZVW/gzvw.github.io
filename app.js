@@ -54,11 +54,17 @@ function fout(e){
   if(m.includes("failed to fetch")||m.includes("load failed")||m.includes("networkerror"))return"Geen verbinding. Controleer je internet en probeer het opnieuw.";
   return"Er ging iets mis: "+e.message;
 }
+// Voor- en achternaam zijn verplicht; alleen spaties telt niet
+function leesNaam(voor,achter,msg){
+  const v=$(voor).value.trim().replace(/\s+/g," "),a=$(achter).value.trim().replace(/\s+/g," ");
+  if(v&&a)return v+" "+a;
+  meld(msg,`Vul ook ${v?"de achternaam":"de voornaam"} in.`);$(v?achter:voor).focus();return null;
+}
 function zetModus(m){
   modus=m;
   $("loginTitel").textContent={in:"Inloggen",nieuw:"Account aanmaken",vergeten:"Wachtwoord vergeten"}[m];
   $("uitleg").textContent={in:"Je logt één keer in voor alle apps van de club.",nieuw:"Een beheerder keurt je aanvraag goed. Daarna zie je de gegevens die bij je naam horen.",vergeten:"Je krijgt een mail met een link om een nieuw wachtwoord te kiezen."}[m];
-  $("naamVeld").hidden=m!=="nieuw";$("naam").required=m==="nieuw";
+  $("naamVeld").hidden=m!=="nieuw";$("voornaam").required=$("achternaam").required=m==="nieuw";$("opnieuw").hidden=true;
   $("wwVeld").hidden=m==="vergeten";$("ww").required=m!=="vergeten";
   $("ww").autocomplete=m==="nieuw"?"new-password":"current-password";
   $("wwLabel").textContent=m==="nieuw"?"Kies een wachtwoord (minstens 8 tekens)":"Wachtwoord";
@@ -71,25 +77,33 @@ $("loginBox").onsubmit=async e=>{
   e.preventDefault();
   const msg=$("loginMsg"),email=$("email").value.trim().toLowerCase(),password=$("ww").value;
   msg.textContent="";
+  $("opnieuw").hidden=true;
+  const naam=modus==="nieuw"?leesNaam("voornaam","achternaam",msg):"";if(naam===null)return;
   if(modus==="nieuw"&&password.length<8)return meld(msg,"Kies een wachtwoord van minstens 8 tekens.");
   $("loginKnop").disabled=true;
   try{
     if(modus==="in"){
       const {error}=await sb.auth.signInWithPassword({email,password});
-      if(error)return meld(msg,fout(error));
+      if(error){$("opnieuw").hidden=!(error.code==="email_not_confirmed"||/not confirmed/i.test(error.message));return meld(msg,fout(error))}
       $("ww").value="";
     }else if(modus==="nieuw"){
-      const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:THUIS,data:{naam:$("naam").value.trim()}}});
+      const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:THUIS,data:{naam}}});
       if(error)return meld(msg,fout(error));
       if(data.user?.identities&&!data.user.identities.length)return meld(msg,"Er bestaat al een account met dit mailadres. Log in, of kies Wachtwoord vergeten.");
       $("ww").value="";
-      if(!data.session)meld(msg,"Bijna klaar. Klik op de link in de mail die je zo krijgt. Daarna gaat je aanvraag naar de beheerder.",true);
+      if(!data.session)$("opnieuw").hidden=false,meld(msg,"Bijna klaar. Klik op de link in de mail die je zo krijgt. Daarna gaat je aanvraag naar de beheerder.",true);
     }else{
       const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:THUIS});
       if(error)return meld(msg,fout(error));
       meld(msg,"Als dit mailadres een account heeft, krijg je zo een mail met een link.",true);
     }
   }finally{$("loginKnop").disabled=false}
+};
+$("opnieuw").onclick=async()=>{
+  const email=$("email").value.trim().toLowerCase(),msg=$("loginMsg");$("opnieuw").disabled=true;
+  const {error}=await sb.auth.resend({type:"signup",email,options:{emailRedirectTo:THUIS}});
+  $("opnieuw").disabled=false;
+  error?meld(msg,fout(error)):meld(msg,"Er is een nieuwe mail onderweg. Gebruik de link in de nieuwste mail; oudere links werken niet meer.",true);
 };
 $("herstelBox").onsubmit=async e=>{
   e.preventDefault();
@@ -156,13 +170,15 @@ function wachten(){
   $("wachtTitel").textContent={wacht:"Wacht op goedkeuring",afgewezen:"Aanvraag niet goedgekeurd",geen:"Vraag toegang aan"}[D.status];
   $("wachtTekst").textContent={wacht:"Je aanvraag staat klaar bij de beheerder. Na goedkeuring zie je hier de apps en je eigen gegevens.",
     afgewezen:"Denk je dat dit niet klopt? Neem dan contact op met een beheerder.",geen:"Je account is nog niet aan een zwemmer gekoppeld. Vul je naam in, dan kan een beheerder je toegang geven."}[D.status];
-  $("vraagVeld").hidden=D.status!=="geen";$("vraagNaam").required=D.status==="geen";
+  $("vraagVeld").hidden=D.status!=="geen";$("vraagVoor").required=$("vraagAchter").required=D.status==="geen";
   $("wachtKnop").textContent=D.status==="geen"?"Aanvragen":"Opnieuw controleren";
 }
 $("wachtBox").onsubmit=async e=>{
-  e.preventDefault();$("wachtMsg").textContent="";$("wachtKnop").disabled=true;
+  e.preventDefault();$("wachtMsg").textContent="";
+  const naam=D.status==="geen"?leesNaam("vraagVoor","vraagAchter",$("wachtMsg")):"";if(naam===null)return;
+  $("wachtKnop").disabled=true;
   try{
-    if(D.status==="geen"){const {error}=await sb.rpc("hm_vraag_aan",{p_naam:$("vraagNaam").value.trim()});if(error)return meld($("wachtMsg"),fout(error))}
+    if(D.status==="geen"){const {error}=await sb.rpc("hm_vraag_aan",{p_naam:naam});if(error)return meld($("wachtMsg"),fout(error))}
     const was=D.status;await laad();
     if(D.status===was&&was==="wacht")meld($("wachtMsg"),"Nog niet goedgekeurd. Probeer het later opnieuw.",true);
   }finally{$("wachtKnop").disabled=false}
@@ -248,7 +264,7 @@ function profiel(){
 
 /* ---- Start ---- */
 HMenu.toon(false);zetModus(new URLSearchParams(location.search).has("nieuw")?"nieuw":"in");
-if(/error_code=|error=access_denied/.test(location.hash))meld($("loginMsg"),"Deze link is verlopen of al gebruikt. Log in of vraag een nieuwe aan.");
+if(/error_code=|error=access_denied/.test(location.hash))meld($("loginMsg"),"Deze link is verlopen of al gebruikt. Probeer in te loggen: is je mailadres nog niet bevestigd, dan kun je daar een nieuwe mail aanvragen.");
 // setTimeout: geen Supabase-aanroepen binnen de melding zelf doen
 sb.auth.onAuthStateChange((ev,s)=>{if(ev==="PASSWORD_RECOVERY")herstel=true;setTimeout(()=>toon(s),0)});
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
