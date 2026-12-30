@@ -11,11 +11,12 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top"><span class="merk" id="merk">GZVW</span><h1 id="hoi"></h1></header>
+<header class="top"><a class="merk" href="#home"><img src="logo-gzvw.png" width="48" height="48" alt="GZVW"></a><h1 id="hoi"></h1></header>
 <main>
   <form id="loginBox" class="vak" hidden>
     <h2 id="loginTitel">Inloggen</h2>
     <p id="uitleg" class="stil"></p>
+    <div id="naamVeld" hidden><label for="naam">Voor- en achternaam van de zwemmer</label><input id="naam" autocomplete="name" minlength="2" maxlength="80"></div>
     <label for="email">Mailadres</label><input id="email" type="email" autocomplete="username" required>
     <div id="wwVeld"><label for="ww" id="wwLabel">Wachtwoord</label><input id="ww" type="password" autocomplete="current-password" required></div>
     <button id="loginKnop" class="pil breed">Inloggen</button>
@@ -27,6 +28,13 @@
     <h2>Kies een nieuw wachtwoord</h2>
     <label for="ww2">Nieuw wachtwoord (minstens 8 tekens)</label><input id="ww2" type="password" autocomplete="new-password" minlength="8" required>
     <button class="pil breed">Wachtwoord opslaan</button><p id="herstelMsg" role="status"></p>
+  </form>
+
+  <form id="wachtBox" class="vak" hidden>
+    <h2 id="wachtTitel"></h2><p id="wachtTekst" class="stil"></p>
+    <div id="vraagVeld"><label for="vraagNaam">Voor- en achternaam van de zwemmer</label><input id="vraagNaam" autocomplete="name" minlength="2" maxlength="80"></div>
+    <button id="wachtKnop" class="pil breed"></button><p id="wachtMsg" role="status"></p>
+    <div class="links"><button type="button" class="link" id="wachtUit">Uitloggen</button></div>
   </form>
 
   <div id="inhoud" hidden>
