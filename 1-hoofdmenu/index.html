@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GZVW</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0c1f34">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><span class="merk" id="merk">GZVW</span><h1 id="hoi"></h1><button id="uitlog" class="pil" hidden>Uitloggen</button></header>
+<main>
+  <form id="loginBox" class="vak" hidden>
+    <h2 id="loginTitel">Inloggen</h2>
+    <p id="uitleg" class="stil"></p>
+    <label for="email">Mailadres</label><input id="email" type="email" autocomplete="username" required>
+    <div id="wwVeld"><label for="ww" id="wwLabel">Wachtwoord</label><input id="ww" type="password" autocomplete="current-password" required></div>
+    <button id="loginKnop" class="pil breed">Inloggen</button>
+    <p id="loginMsg" role="status"></p>
+    <div class="links"><button type="button" class="link" data-m="in">Inloggen</button><button type="button" class="link" data-m="nieuw">Account aanmaken</button><button type="button" class="link" data-m="vergeten">Wachtwoord vergeten?</button></div>
+  </form>
+
+  <form id="herstelBox" class="vak" hidden>
+    <h2>Kies een nieuw wachtwoord</h2>
+    <label for="ww2">Nieuw wachtwoord (minstens 8 tekens)</label><input id="ww2" type="password" autocomplete="new-password" minlength="8" required>
+    <button class="pil breed">Wachtwoord opslaan</button><p id="herstelMsg" role="status"></p>
+  </form>
+
+  <div id="inhoud" hidden>
+    <section id="p-home"><div class="blokken" id="blokken"></div></section>
+
+    <section id="p-zoeken" hidden>
+      <h2 class="kop">Zoeken</h2>
+      <input id="zoek" type="search" placeholder="Naam, afstand, slag of wedstrijd" aria-label="Zoeken" autocomplete="off">
+      <div id="zoekUit"></div>
+    </section>
+
+    <section id="p-agenda" hidden><h2 class="kop">Agenda</h2><div id="agendaUit"></div></section>
+    <section id="p-meldingen" hidden><h2 class="kop">Meldingen</h2><div id="meldUit"></div></section>
+
+    <section id="p-profiel" hidden>
+      <h2 class="kop">Profiel</h2>
+      <dl class="vak gegevens" id="gegevens"></dl>
+      <h3>Mijn clubrecords</h3><div id="mijnRecords"></div>
+      <h3>Wachtwoord wijzigen</h3>
+      <form class="vak" id="wwForm">
+        <input type="email" id="wwUser" autocomplete="username" hidden>
+        <label for="ww3">Nieuw wachtwoord (minstens 8 tekens)</label><input id="ww3" type="password" autocomplete="new-password" minlength="8" required>
+        <button class="pil breed">Opslaan</button><p id="wwMsg" role="status"></p>
+      </form>
+    </section>
+
+    <section id="p-beheer" hidden><h2 class="kop">Beheer</h2><div class="lijst" id="beheerUit"></div></section>
+  </div>
+</main>
+<script src="supabase.js"></script>
+<script src="config.js"></script>
+<script src="menu.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
