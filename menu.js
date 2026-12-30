@@ -1,6 +1,8 @@
 // Menubalk onderin. Wordt gebruikt door het hoofdmenu en door alle apps:
 //   <script src="/menu.js"></script>
 (()=>{
+  // Niet te gebruiken binnen de pagina van een ander (tegen misleidende websites)
+  if(window.top!==window.self){document.documentElement.style.display="none";return}
   const basis=new URL(".",document.currentScript.src).href;
   const ic=p=>`<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
   const items=[
