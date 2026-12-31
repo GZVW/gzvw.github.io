@@ -10,7 +10,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#0c1f34">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <header class="top"><a class="merk" href="#home"><img src="logo-gzvw.png" width="48" height="48" alt="GZVW"></a><h1 id="hoi"></h1></header>
@@ -52,6 +52,30 @@
     </section>
 
     <section id="p-agenda" hidden><h2 class="kop">Agenda</h2><div id="agendaUit"></div></section>
+    <section id="p-tijden" hidden>
+      <h2 class="kop">Mijn tijden</h2>
+      <p id="tijdLeeg" class="leegtekst" hidden></p>
+      <div id="tijdVak" hidden>
+        <div class="vak">
+          <div id="tijdWieVeld"><label for="tijdWie" style="margin-top:0">Zwemmer</label><select id="tijdWie"></select></div>
+          <label for="tijdCat">Vergelijk met categorie</label><select id="tijdCat"></select>
+          <p class="stil">Kies de categorie waarin je nu zwemt. Kom je in een andere leeftijdsgroep, kies dan gewoon de nieuwe.</p>
+        </div>
+        <details class="vak toevoeg" id="tijdNieuw"><summary>Tijd toevoegen</summary>
+          <form id="tijdForm">
+            <div class="twee"><div><label for="tAfstand">Afstand</label><select id="tAfstand"><option value="25">25m</option><option value="50" selected>50m</option><option value="100">100m</option><option value="200">200m</option><option value="400">400m</option><option value="800">800m</option><option value="1500">1500m</option></select></div>
+            <div><label for="tBaan">Bad</label><select id="tBaan"><option value="25m">25 meter</option><option value="50m">50 meter</option></select></div></div>
+            <label for="tSlag">Slag</label><select id="tSlag"><option>Vrije slag</option><option>Rugslag</option><option>Schoolslag</option><option>Vlinderslag</option><option>Wisselslag</option></select>
+            <div class="twee"><div><label for="tTijd">Tijd</label><input id="tTijd" inputmode="decimal" autocomplete="off" placeholder="1.10,20" required></div>
+            <div><label for="tDatum">Datum</label><input id="tDatum" type="date" required></div></div>
+            <label for="tPlaats">Wedstrijd of plaats (mag leeg)</label><input id="tPlaats" list="tPlaatsen" maxlength="80" autocomplete="off"><datalist id="tPlaatsen"></datalist>
+            <button class="pil breed">Opslaan</button>
+          </form>
+        </details>
+        <p id="tijdMsg" role="status"></p>
+        <div id="tijdUit"></div>
+      </div>
+    </section>
     <section id="p-meldingen" hidden><h2 class="kop">Meldingen</h2><div id="meldUit"></div></section>
 
     <section id="p-profiel" hidden>
@@ -61,7 +85,7 @@
       <div id="backupVak" hidden>
         <h3>Back-up</h3>
         <div class="vak">
-          <p class="stil" style="margin-top:0">Download alle leden, wedstrijden, bedragen en clubrecords in één zipbestand. Bewaar het op een veilige plek: er staan persoonsgegevens in.</p>
+          <p class="stil" style="margin-top:0">Download alle leden, wedstrijden, bedragen, clubrecords en persoonlijke tijden in één zipbestand. Bewaar het op een veilige plek: er staan persoonsgegevens in.</p>
           <button type="button" class="pil breed" id="backupKnop">Back-up downloaden</button><p id="backupMsg" role="status"></p>
           <p class="stil" id="backupLaatst"></p>
         </div>
@@ -90,9 +114,9 @@
 
   </div>
 </main>
-<script src="supabase.js?v=13"></script>
-<script src="config.js?v=13"></script>
-<script src="menu.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="supabase.js?v=14"></script>
+<script src="config.js?v=14"></script>
+<script src="menu.js?v=14"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

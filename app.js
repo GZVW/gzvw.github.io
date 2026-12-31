@@ -22,7 +22,10 @@ const APPS=[
     if(!D.kosten)return"Niet geladen";
     if(!D.personen.length)return"Nog niet aan jou gekoppeld";
     const m=vandaag().slice(0,7);
-    return "Deze maand: "+euro(D.kosten.filter(k=>k.w.datum.startsWith(m)).reduce((s,k)=>s+Math.round(k.bedrag*100),0)/100)}}
+    return "Deze maand: "+euro(D.kosten.filter(k=>k.w.datum.startsWith(m)).reduce((s,k)=>s+Math.round(k.bedrag*100),0)/100)}},
+  {naam:"Mijn tijden",url:"#tijden",icoon:'<path d="M3.500 20.500h17M6 17v-4M11 17V9M16 17V4.500"/><path d="m13.500 7 2.500-2.500L18.500 7"/>',info:()=>{
+    if(!D.personen.length)return"Nog niet aan jou gekoppeld";
+    return D.tijden?.length?`${D.tijden.length} ${D.tijden.length===1?"tijd":"tijden"} bewaard`:"Je persoonlijke records"}}
 ];
 // Een beheerder ziet alleen deze blokken; een semi-beheerder ziet ze naast de gewone blokken
 const leden='<circle cx="9" cy="8" r="3.800"/><path d="M2.500 20c.3-4 2.800-5.800 6.500-5.800s6.200 1.800 6.500 5.800M15.500 4.600a3.600 3.600 0 0 1 0 6.800M18 14.800c2.200.7 3.400 2.400 3.600 5.200"/>';
@@ -34,7 +37,7 @@ const BEHEER=[
   {naam:"Clubrecords",url:"clubrecords/admin.html",icoon:APPS[0].icoon,info:()=>"Toevoegen en wijzigen"}
 ];
 
-const LEEG=()=>({personen:[],records:null,kosten:null,agenda:null,meldingen:null,gezien:"",admin:false,hoofd:true,rol:null,status:null,aanvragen:0});
+const LEEG=()=>({personen:[],records:null,kosten:null,agenda:null,meldingen:null,tijden:null,gezien:"",admin:false,hoofd:true,rol:null,status:null,aanvragen:0});
 let D=LEEG(),gebruiker=null,klaar=false,geladenOp=0,modus="in",herstel=/type=recovery/.test(location.hash);
 const THUIS=location.origin+location.pathname.replace(/index\.html$/,"");
 
@@ -124,15 +127,15 @@ function toon(sessie){
   $("loginBox").hidden=!!sessie;$("herstelBox").hidden=!(sessie&&herstel);$("wachtBox").hidden=true;
   $("inhoud").hidden=!binnen;HMenu.toon(binnen);
   if(!sessie){gebruiker=null;klaar=false;D=LEEG();$("hoi").textContent="";$("zoek").value="";HMenu.ongelezen(0);
-    ["blokken","zoekUit","agendaUit","meldUit","gegevens","mijnRecords"].forEach(i=>$(i).innerHTML="");$("wwMsg").textContent=$("backupMsg").textContent=$("herstelStatus").textContent="";wisHerstel();$("herstelBestand").value="";return}
+    ["blokken","zoekUit","agendaUit","meldUit","gegevens","mijnRecords","tijdUit"].forEach(i=>$(i).innerHTML="");$("tijdMsg").textContent=$("wwMsg").textContent=$("backupMsg").textContent=$("herstelStatus").textContent="";wisHerstel();$("herstelBestand").value="";return}
   if(binnen&&gebruiker?.id!==sessie.user.id){gebruiker=sessie.user;klaar=false;D=LEEG();render();laad()}
 }
 
 /* ---- Gegevens ophalen ---- */
-async function alles(tabel,kolommen){ // ook boven de 1000 regels
+async function alles(tabel,kolommen,filter=q=>q){ // ook boven de 1000 regels
   const uit=[];
   for(let i=0;;i+=1000){
-    const {data,error}=await sb.from(tabel).select(kolommen).order("id").range(i,i+999);
+    const {data,error}=await filter(sb.from(tabel).select(kolommen)).order("id").range(i,i+999);
     if(error)throw error;
     uit.push(...data);if(data.length<1000)return uit;
   }
@@ -140,10 +143,12 @@ async function alles(tabel,kolommen){ // ook boven de 1000 regels
 const pak=async q=>{const {data,error}=await q;if(error)throw error;return data};
 async function laad(){
   const uid=gebruiker.id,N=LEEG();geladenOp=Date.now();
+  let pakTijden;
   const eigen=async()=>{
     const ids=await pak(sb.rpc("wk_mijn_personen"));
     if(!ids.length){N.kosten=[];return}
     // Filter op eigen personen: een beheerder mag anders alles zien
+    pakTijden=alles("hm_tijden","*",q=>q.in("persoon_id",ids)).then(r=>N.tijden=r,()=>{}); // null zolang de tabel er niet is
     [N.personen,N.kosten]=await Promise.all([
       pak(sb.from("wk_personen").select("id,naam").in("id",ids).order("naam")),
       pak(sb.from("wk_kosten").select("bedrag,w:wk_wedstrijden(datum)").in("persoon_id",ids))]);
@@ -151,7 +156,7 @@ async function laad(){
   await Promise.allSettled([
     eigen(),
     alles("records","*").then(r=>N.records=r),
-    alles("wk_wedstrijden","id,naam,datum,plaats").then(r=>N.agenda=r),
+    alles("wk_wedstrijden","*").then(r=>N.agenda=r),
     pak(sb.rpc("is_admin")).then(r=>N.admin=r===true),
     pak(sb.rpc("hm_mijn_status")).then(r=>N.status=r),
     pak(sb.rpc("hm_aanvragen_lijst")).then(r=>N.aanvragen=r.filter(x=>!x.afgewezen).length),
@@ -160,6 +165,7 @@ async function laad(){
     Promise.all([pak(sb.from("hm_meldingen").select("id,soort,titel,tekst,gemaakt").order("gemaakt",{ascending:false}).limit(50)),
       pak(sb.from("hm_gezien").select("tot").maybeSingle())]).then(([m,g])=>{N.meldingen=m;N.gezien=g?.tot||gebruiker.created_at})
   ]);
+  await pakTijden;
   if(gebruiker?.id!==uid)return;
   D=N;klaar=true;render();
 }
@@ -187,7 +193,7 @@ $("wachtBox").onsubmit=async e=>{
 $("wachtUit").onclick=()=>sb.auth.signOut({scope:"local"});
 
 /* ---- Pagina's ---- */
-const PAGINAS=["home","zoeken","agenda","meldingen","profiel"];
+const PAGINAS=["home","zoeken","agenda","meldingen","profiel","tijden"];
 const pagina=()=>{const p=location.hash.slice(1);return PAGINAS.includes(p)?p:"home"};
 const wacht=()=>`<p class="leegtekst">${klaar?"Dit kon niet worden geladen. Probeer het later opnieuw.":"Laden..."}</p>`;
 const voornamen=()=>{const v=D.personen.map(p=>p.naam.trim().split(/\s+/)[0]);return v.length>2?"":v.join(" en ")};
@@ -198,20 +204,21 @@ function render(){
   $("wachtBox").hidden=!dicht;$("inhoud").hidden=dicht;HMenu.toon(!dicht);
   if(dicht)return wachten();
   const p=pagina();
-  PAGINAS.forEach(x=>$("p-"+x).hidden=x!==p);HMenu.actief(p);
+  PAGINAS.forEach(x=>$("p-"+x).hidden=x!==p);HMenu.actief(p==="tijden"?"home":p);
   $("hoi").textContent=("Hoi "+voornamen()).trim();
   if(klaar)HMenu.ongelezen(nieuw().length);
-  ({home,zoeken,agenda,meldingen,profiel})[p]();
+  ({home,zoeken,agenda,meldingen,profiel,tijden})[p]();
 }
 addEventListener("hashchange",()=>{render();scrollTo(0,0)});
 
 function home(){
   const apps=!klaar?[]:!D.admin?APPS:(D.rol?D.rol!=="semi":D.hoofd)?BEHEER:[...APPS,...BEHEER.map(b=>b.naam==="Clubrecords"?{...b,naam:"Records beheren"}:b)];
   $("blokken").innerHTML=apps.map(a=>`<a class="blok${a.let?.()?" attentie":""}" href="${a.url}">${svg(a.icoon)}<b>${esc(a.naam)}</b><small>${esc(a.info())}</small></a>`).join("")
-    +'<div class="blok leeg" aria-hidden="true"></div>'.repeat(Math.max(0,AANTAL-apps.length));
+    +'<div class="blok leeg" aria-hidden="true"></div>'.repeat(Math.max(apps.length%2,AANTAL-apps.length));
 }
 const recordRij=(r,naam=true)=>`<div class="rij twee"><div><b>${esc(r.afstand)}m ${esc(r.slag.toLowerCase())}</b><small>${naam?esc(r.naam)+"<br>":""}${esc(r.categorie)}, ${esc(r.baan)}${r.datum?", "+datumNL(r.datum):""}</small></div><div class="r">${esc(r.tijd)}</div></div>`;
-const wedstrijdRij=w=>`<div class="rij"><div class="dag"><b>${+w.datum.slice(8)}</b><small>${DAG[new Date(w.datum+"T12:00").getDay()]}</small></div><div><b>${esc(w.naam)}</b>${w.plaats?`<small>${esc(w.plaats)}</small>`:""}</div></div>`;
+const isSpond=u=>/^https:\/\/[a-z0-9.-]*spond[a-z0-9.-]*(\/|$)/i.test(u||"");
+const wedstrijdRij=w=>`<div class="rij"><div class="dag"><b>${+w.datum.slice(8)}</b><small>${DAG[new Date(w.datum+"T12:00").getDay()]}</small></div><div><b>${esc(w.naam)}</b>${w.plaats?`<small>${esc(w.plaats)}</small>`:""}${w.datum>=vandaag()&&isSpond(w.spond_link)?`<a class="spond" href="${esc(w.spond_link)}" target="_blank" rel="noopener noreferrer">Aanmelden in Spond</a>`:""}</div></div>`;
 
 function zoeken(){
   const w=$("zoek").value.toLowerCase().trim().split(/\s+/).filter(Boolean),uit=$("zoekUit");
@@ -276,6 +283,74 @@ function profiel(){
   $("mijnRecords").innerHTML=r.length?`<div class="lijst">${r.map(x=>recordRij(x,namen.length>1)).join("")}</div>`:'<p class="leegtekst">Er staan geen clubrecords op jouw naam.</p>';
 }
 
+/* ---- Mijn tijden ---- */
+const SLAGEN=["Vrije slag","Rugslag","Schoolslag","Vlinderslag","Wisselslag"];
+const inHonderdsten=t=>{const m=/^(\d+):(\d{2})\.(\d{2})$/.exec(String(t).trim());return m?m[1]*6000+m[2]*100+ +m[3]:NaN};
+const alsTijd=h=>`${Math.floor(h/6000)}:${String(Math.floor(h/100)%60).padStart(2,"0")}.${String(h%100).padStart(2,"0")}`;
+// Leest 1:10.20, 1.10,20 en 33,15; geeft honderdsten of NaN
+function leesTijd(s){
+  const m=/^(?:(\d{1,2})[:.,\s])?(\d{1,2})[:.,](\d{1,2})$/.exec(s.trim());if(!m||(m[1]!==undefined&&+m[2]>59))return NaN;
+  const h=(+(m[1]||0))*6000+ +m[2]*100+ +m[3].padEnd(2,"0");return h>0&&h<600000?h:NaN;
+}
+const verschil=h=>(h/100).toFixed(2).replace(".",",")+" sec";
+let tijdWie=null;
+const catSleutel=()=>"hm-categorie-"+tijdWie;
+function gekozenCat(){
+  let c=null;try{c=localStorage.getItem(catSleutel())}catch(e){}
+  return c??(D.tijden||[]).filter(t=>t.persoon_id===tijdWie&&t.categorie).sort((a,b)=>b.id-a.id)[0]?.categorie??"";
+}
+function tijden(){
+  const leeg=!klaar?"Laden...":!D.personen.length?"Je account is nog niet aan een zwemmer gekoppeld. Vraag een beheerder om je te koppelen.":!D.tijden?"Mijn tijden is nog niet beschikbaar. Vraag het een beheerder.":"";
+  $("tijdLeeg").hidden=!leeg;$("tijdLeeg").textContent=leeg;$("tijdVak").hidden=!!leeg;if(leeg)return;
+  if(!D.personen.some(p=>p.id===tijdWie))tijdWie=D.personen[0].id;
+  $("tijdWieVeld").hidden=D.personen.length<2;
+  $("tijdWie").innerHTML=D.personen.map(p=>`<option value="${p.id}">${esc(p.naam)}</option>`).join("");$("tijdWie").value=tijdWie;
+  const cat=gekozenCat(),cats=[...new Set([...(D.records||[]).filter(r=>!/estafette/i.test(r.slag)).map(r=>r.categorie),...(cat?[cat]:[])])].sort((a,b)=>a.localeCompare(b,"nl",{numeric:true}));
+  $("tijdCat").innerHTML='<option value="">Kies je categorie</option>'+cats.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");$("tijdCat").value=cat;
+  $("tDatum").max=vandaag();if(!$("tDatum").value)$("tDatum").value=vandaag();
+  $("tPlaatsen").innerHTML=[...new Set((D.agenda||[]).filter(w=>w.datum<=vandaag()).map(w=>w.naam))].map(n=>`<option value="${esc(n)}">`).join("");
+  const g=new Map();
+  D.tijden.filter(t=>t.persoon_id===tijdWie).forEach(t=>{const k=t.baan+"|"+t.slag+"|"+t.afstand;g.has(k)||g.set(k,[]);g.get(k).push(t)});
+  if(!g.size){$("tijdUit").innerHTML='<p class="leegtekst">Nog geen tijden. Voeg je eerste tijd toe.</p>';return}
+  const groepen=[...g.values()].map(l=>l.sort((a,b)=>inHonderdsten(a.tijd)-inHonderdsten(b.tijd)||a.datum.localeCompare(b.datum)))
+    .sort((a,b)=>SLAGEN.indexOf(a[0].slag)-SLAGEN.indexOf(b[0].slag)||a[0].afstand-b[0].afstand);
+  const open=new Set([...document.querySelectorAll("#tijdUit details[open]")].map(d=>d.dataset.k));
+  $("tijdUit").innerHTML=["25m","50m"].map(baan=>{
+    const r=groepen.filter(l=>l[0].baan===baan);if(!r.length)return"";
+    return `<h3>${baan.slice(0,2)}-meterbad</h3><div class="lijst">${r.map(l=>{
+      const b=l[0],h=inHonderdsten(b.tijd),k=[b.baan,b.slag,b.afstand].join("|");let c="",top=false;
+      if(cat){
+        const cr=(D.records||[]).filter(x=>x.categorie===cat&&x.baan===b.baan&&x.slag===b.slag&&+x.afstand===b.afstand&&!Number.isNaN(inHonderdsten(x.tijd))).sort((x,y)=>inHonderdsten(x.tijd)-inHonderdsten(y.tijd))[0];
+        if(!cr)c="Nog geen clubrecord in deze categorie";
+        else{const d=h-inHonderdsten(cr.tijd);top=d<=0;c=d>0?`Nog ${verschil(d)} tot het clubrecord (${cr.tijd})`:d===0?"Gelijk aan het clubrecord":`${verschil(-d)} sneller dan het clubrecord (${cr.tijd}). Geef het door aan een beheerder.`}
+      }
+      return `<details class="pr" data-k="${esc(k)}" ${open.has(k)?"open":""}><summary><div><b>${b.afstand}m ${esc(b.slag.toLowerCase())}</b><small>${datumNL(b.datum)}${b.plaats?", "+esc(b.plaats):""}${l.length>1?` · ${l.length} tijden`:""}</small>${c?`<small class="${top?"top":""}">${esc(c)}</small>`:""}</div><div class="r">${esc(b.tijd)}</div></summary>
+        ${[...l].sort((x,y)=>y.datum.localeCompare(x.datum)||y.id-x.id).map(t=>`<div class="rij metknop"><a><b>${esc(t.tijd)}${t===b?" (beste)":""}</b><small>${datumNL(t.datum)}${t.plaats?", "+esc(t.plaats):""}</small></a><button type="button" class="kruis" data-t="${t.id}" aria-label="Verwijder ${esc(t.tijd)} van ${datumNL(t.datum)}">${svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button></div>`).join("")}</details>`}).join("")}</div>`}).join("");
+}
+$("tijdWie").onchange=()=>{tijdWie=+$("tijdWie").value;$("tijdMsg").textContent="";tijden()};
+$("tijdCat").onchange=()=>{try{localStorage.setItem(catSleutel(),$("tijdCat").value)}catch(e){}
+  const c=$("tijdCat").value;tijden();if($("tijdCat").value!==c){$("tijdCat").value=c}};
+$("tijdForm").onsubmit=async e=>{
+  e.preventDefault();const msg=$("tijdMsg"),h=leesTijd($("tTijd").value),knop=e.submitter||$("tijdForm").querySelector("button");msg.textContent="";
+  if(Number.isNaN(h))return meld(msg,"Schrijf de tijd als 33,15 of 1.10,20.");
+  if($("tDatum").value>vandaag())return meld(msg,"De datum ligt in de toekomst.");
+  const rij={persoon_id:tijdWie,categorie:$("tijdCat").value||null,baan:$("tBaan").value,slag:$("tSlag").value,afstand:+$("tAfstand").value,tijd:alsTijd(h),datum:$("tDatum").value,plaats:$("tPlaats").value.trim()||null};
+  const oud=D.tijden.filter(t=>t.persoon_id===tijdWie&&t.baan===rij.baan&&t.slag===rij.slag&&t.afstand===rij.afstand).map(t=>inHonderdsten(t.tijd)),beste=Math.min(...oud);
+  knop.disabled=true;
+  const {data,error}=await sb.from("hm_tijden").insert(rij).select().single();knop.disabled=false;
+  if(error)return meld(msg,error.code==="23505"?"Deze tijd staat er al.":fout(error));
+  D.tijden.push(data);$("tTijd").value="";tijden();
+  meld(msg,`${rij.afstand}m ${rij.slag.toLowerCase()} in ${rij.tijd} is opgeslagen.`+(oud.length&&h<beste?` Een persoonlijk record, ${verschil(beste-h)} sneller!`:""),true);
+};
+$("tijdUit").onclick=async e=>{
+  const k=e.target.closest("[data-t]");if(!k)return;
+  const t=D.tijden.find(x=>x.id===+k.dataset.t);if(!t||!confirm(`${t.afstand}m ${t.slag.toLowerCase()} in ${t.tijd} van ${datumNL(t.datum)} verwijderen?`))return;
+  k.disabled=true;
+  const {error}=await sb.from("hm_tijden").delete().eq("id",t.id);
+  if(error){k.disabled=false;return meld($("tijdMsg"),fout(error))}
+  D.tijden=D.tijden.filter(x=>x!==t);$("tijdMsg").textContent="";tijden();
+};
+
 /* ---- Back-up (alleen beheerders) ---- */
 function toonLaatst(){let d=null;try{d=localStorage.getItem("hm-backup")}catch(e){}
   $("backupLaatst").textContent=d?`Laatste back-up op dit apparaat: ${datumNL(d)}.`:"Op dit apparaat is nog geen back-up gemaakt."}
@@ -304,6 +379,7 @@ function maakZip(bestanden){ // zip zonder compressie
 }
 async function maakBackup(naam){
     // Lukt één onderdeel niet, dan komt er geen back-up: een halve is erger dan geen
+    const tijdenAlle=await alles("hm_tijden","*").catch(e=>{if(["42P01","PGRST205"].includes(e.code))return null;throw e}); // null: tabel bestaat nog niet
     const [leden,wedstrijden,kosten,records,bh]=await Promise.all([alles("wk_personen","*"),alles("wk_wedstrijden","*"),alles("wk_kosten","*"),alles("records","*"),pak(sb.from("hm_beheerders").select("*"))]);
     const L=new Map(leden.map(x=>[x.id,x])),R=new Map(bh.map(x=>[x.persoon_id,x.semi===false?"beheerder":"semi-beheerder"])),W=new Map(wedstrijden.map(x=>[x.id,x]));
     const geld=n=>Number(n).toFixed(2).replace(".",","),op=k=>(a,b)=>String(a[k]||"").localeCompare(String(b[k]||""),"nl");
@@ -312,7 +388,8 @@ async function maakBackup(naam){
       ["wedstrijden.csv",csv(["Datum","Naam","Plaats"],[...wedstrijden].sort(op("datum")).map(w=>[w.datum,w.naam,w.plaats]))],
       ["bedragen.csv",csv(["Datum","Wedstrijd","Naam","Bedrag","Opmerking"],kosten.map(k=>({k,w:W.get(k.wedstrijd_id)||{},p:L.get(k.persoon_id)||{}})).sort((a,b)=>op("datum")(a.w,b.w)||op("naam")(a.p,b.p)).map(({k,w,p})=>[w.datum,w.naam,p.naam,geld(k.bedrag),k.opmerking]))],
       ["clubrecords.csv",csv(["Categorie","Baan","Slag","Afstand","Naam","Tijd","Datum","Plaats"],[...records].sort((a,b)=>op("categorie")(a,b)||op("baan")(a,b)||op("slag")(a,b)||a.afstand-b.afstand).map(r=>[r.categorie,r.baan,r.slag,r.afstand,r.naam,r.tijd,r.datum,r.plaats]))],
-      ["alles.json",JSON.stringify({gemaakt:new Date().toISOString(),wk_personen:leden,wk_wedstrijden:wedstrijden,wk_kosten:kosten,records,hm_beheerders:bh},null,1)]
+      ...(tijdenAlle?[["tijden.csv",csv(["Naam","Categorie","Baan","Slag","Afstand","Tijd","Datum","Wedstrijd of plaats"],tijdenAlle.map(t=>({t,p:L.get(t.persoon_id)||{}})).sort((a,b)=>op("naam")(a.p,b.p)||op("datum")(a.t,b.t)).map(({t,p})=>[p.naam,t.categorie,t.baan,t.slag,t.afstand,t.tijd,t.datum,t.plaats]))]]:[]),
+      ["alles.json",JSON.stringify({gemaakt:new Date().toISOString(),wk_personen:leden,wk_wedstrijden:wedstrijden,wk_kosten:kosten,records,hm_beheerders:bh,...(tijdenAlle?{hm_tijden:tijdenAlle}:{})},null,1)]
     ]);
     const a=document.createElement("a");a.href=URL.createObjectURL(zip);a.download=naam;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     return {wk_personen:leden.length,wk_wedstrijden:wedstrijden.length,wk_kosten:kosten.length,records:records.length};

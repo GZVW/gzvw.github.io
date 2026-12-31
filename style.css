@@ -63,3 +63,17 @@ main .gevaar{background:#b3261e;color:#fff}
 .kruis{background:none;border:0;color:var(--stil);width:52px;min-height:52px;align-self:stretch;display:grid;place-items:center;cursor:pointer}
 .kruis svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .kruis:disabled{opacity:.4}
+select{font:inherit;width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--lijn);background:var(--veld);color:var(--tekst)}
+.twee>div{min-width:0}form .twee{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+input[type=date]{min-width:0;-webkit-appearance:none;appearance:none;min-height:50px}
+details.toevoeg{margin-top:12px;padding:6px 18px}details.toevoeg[open]{padding-bottom:18px}
+#tijdMsg{margin:12px 4px 0}
+.pr{border-top:1px solid var(--lijn);margin:0}.pr:first-child{border-top:0}
+.pr summary{list-style:none;padding:13px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:center;font-weight:500}
+.pr summary::-webkit-details-marker{display:none}
+.pr summary b{display:block;font-weight:700}.pr summary small{display:block;color:var(--stil);font-size:.84rem}
+.pr summary .r{font-weight:800;font-size:1.1rem;font-variant-numeric:tabular-nums;text-align:right}
+.pr summary small.top{color:#1b6e3f;font-weight:700}
+@media (prefers-color-scheme:dark){.pr summary small.top{color:#7fdba6}}
+.pr .rij{background:var(--blok2)}
+.spond{display:inline-block;margin-top:8px;background:var(--fel);color:var(--opfel);border-radius:99px;padding:9px 15px;font-weight:700;font-size:.86rem;text-decoration:none}
