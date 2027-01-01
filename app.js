@@ -131,7 +131,7 @@ function toon(sessie){
   $("loginBox").hidden=!!sessie;$("herstelBox").hidden=!(sessie&&herstel);$("wachtBox").hidden=true;
   $("inhoud").hidden=!binnen;HMenu.toon(binnen);
   if(!sessie){HInstall.binnen(false);HVinger.wis();begin=true;straks=null;gebruiker=null;if(schuift)schuifAan(false);$("schuifKnop").hidden=true;klaar=false;D=LEEG();$("hoi").textContent="";$("zoek").value="";HMenu.ongelezen(0);
-    ["blokken","zoekUit","agendaUit","meldUit","gegevens","mijnRecords","tijdUit"].forEach(i=>$(i).innerHTML="");$("startMsg").textContent=$("tijdMsg").textContent=$("wwMsg").textContent=$("backupMsg").textContent=$("herstelStatus").textContent="";wisHerstel();$("herstelBestand").value="";return}
+    ["blokken","blokLet","zoekUit","agendaUit","meldUit","gegevens","mijnRecords","tijdUit"].forEach(i=>$(i).innerHTML="");$("startMsg").textContent=$("tijdMsg").textContent=$("wwMsg").textContent=$("backupMsg").textContent=$("herstelStatus").textContent="";wisHerstel();$("herstelBestand").value="";return}
   if(binnen&&gebruiker?.id!==sessie.user.id){gebruiker=sessie.user;klaar=false;D=LEEG();if(begin&&naarBegin())return;if(pagina()==="profiel")HVinger.profiel();render();laad()}
 }
 
@@ -245,10 +245,15 @@ function opVolgorde(lijst){
   const plek=b=>{const i=v.indexOf(b.url);return i<0?v.length:i};
   return lijst.map((b,i)=>[b,i]).sort(([a,i],[b,j])=>plek(a)-plek(b)||i-j).map(([b])=>b);
 }
+// Blokken die iemand zelf van Home heeft gehaald; bij Blokken verplaatsen zijn ze terug te zetten
+const wegLijst=()=>{const w=gebruiker.user_metadata?.blokken_weg;return Array.isArray(w)?w:[]};
 function home(){
   if(schuift)return; // niet opnieuw tekenen terwijl iemand de blokken verplaatst
-  const apps=klaar?opVolgorde(blokLijst()):[];if(klaar)HVinger.home();
-  $("schuifKnop").hidden=apps.length<2;
+  const alle=klaar?opVolgorde(blokLijst()):[],weg=wegLijst(),apps=alle.filter(a=>!weg.includes(a.url));if(klaar)HVinger.home();
+  $("schuifKnop").hidden=alle.length<2;
+  // Een weggehaald blok dat aandacht nodig heeft (zoals een aanvraag) blijft zo toch zichtbaar
+  $("blokLet").innerHTML=alle.filter(a=>weg.includes(a.url)&&a.let?.()).map(a=>`<a class="vak" href="${a.url}"><b>${esc(a.naam)}</b>: ${esc(a.info())}</a>`).join("")
+    +(alle.length&&!apps.length?'<p class="leegtekst">Je hebt alle blokken weggehaald. Tik op Blokken verplaatsen om ze terug te zetten.</p>':"");
   $("blokken").innerHTML=apps.map(a=>`<a class="blok${a.let?.()?" attentie":""}" href="${a.url}">${svg(a.icoon)}<b>${esc(a.naam)}</b><small>${esc(a.info())}</small></a>`).join("")
     +'<div class="blok leeg" aria-hidden="true"></div>'.repeat(Math.max(apps.length%2,AANTAL-apps.length));
 }
@@ -256,36 +261,53 @@ function home(){
 let schuift=false,sleep=null;
 const PIJL={terug:'<path d="M15 5l-7 7 7 7"/>',verder:'<path d="M9 5l7 7-7 7"/>'};
 const schuifBlokken=()=>[...$("blokken").querySelectorAll("[data-blok]")];
-function tekenSchuif(lijst){
-  $("blokken").innerHTML=lijst.map(a=>`<div class="blok schuifblok" data-blok="${esc(a.url)}" data-naam="${esc(a.naam)}">${svg(a.icoon)}<span class="pijlen"><button type="button" data-pijl="-1" aria-label="${esc(a.naam)} een plek terug">${svg(PIJL.terug)}</button><button type="button" data-pijl="1" aria-label="${esc(a.naam)} een plek verder">${svg(PIJL.verder)}</button></span><b>${esc(a.naam)}</b></div>`).join("");
-  pijlen();
+let schuifWeg=[]; // adressen van de weggehaalde blokken tijdens het aanpassen
+function tekenWeg(){
+  const l=schuifWeg.map(u=>blokLijst().find(b=>b.url===u)).filter(Boolean);
+  $("wegVak").hidden=false;
+  $("wegLijst").innerHTML=l.length?`<div class="lijst">${l.map(a=>`<div class="rij">${svg(a.icoon)}<b>${esc(a.naam)}</b><button type="button" class="link" data-terug="${esc(a.url)}" aria-label="${esc(a.naam)} terugzetten">Terugzetten</button></div>`).join("")}</div>`:'<p class="leegtekst">Nog niets weggehaald. Tik op het minnetje om een blok van Home te halen.</p>';
 }
+const schuifBlok=a=>`<div class="blok schuifblok" data-blok="${esc(a.url)}" data-naam="${esc(a.naam)}"><button type="button" class="min" data-min aria-label="${esc(a.naam)} weghalen">${svg('<path d="M6 12h12"/>')}</button>${svg(a.icoon)}<span class="pijlen"><button type="button" data-pijl="-1" aria-label="${esc(a.naam)} een plek terug">${svg(PIJL.terug)}</button><button type="button" data-pijl="1" aria-label="${esc(a.naam)} een plek verder">${svg(PIJL.verder)}</button></span><b>${esc(a.naam)}</b></div>`;
+function tekenSchuif(lijst){$("blokken").innerHTML=lijst.map(schuifBlok).join("");pijlen();tekenWeg()}
 function pijlen(){const l=schuifBlokken();l.forEach((b,i)=>{b.querySelector('[data-pijl="-1"]').disabled=!i;b.querySelector('[data-pijl="1"]').disabled=i===l.length-1})}
 function zegPlek(b){const l=schuifBlokken();$("schuifMsg").className="stil";$("schuifMsg").textContent=`${b.dataset.naam} staat nu op plek ${l.indexOf(b)+1} van ${l.length}.`}
 function schuifAan(aan){
   stopWacht();schuift=aan;sleep=null;$("schuifBalk").hidden=$("schuifUitleg").hidden=!aan;$("schuifKnop").hidden=aan;$("schuifMsg").textContent="";
   ["schuifKlaar","schuifStandaard","schuifStop"].forEach(i=>$(i).disabled=false);
-  if(aan)tekenSchuif(opVolgorde(blokLijst()));else if(gebruiker)home();
+  $("wegVak").hidden=true;$("blokLet").innerHTML="";
+  if(aan){schuifWeg=[...wegLijst()];tekenSchuif(opVolgorde(blokLijst()).filter(b=>!schuifWeg.includes(b.url)))}else if(gebruiker)home();
 }
 function verzet(b,doel){ // zet b op de plek van doel
   const l=schuifBlokken();l.indexOf(b)<l.indexOf(doel)?doel.after(b):doel.before(b);pijlen();
 }
 $("schuifKnop").onclick=()=>{schuifAan(true);scrollTo(0,0)};
 $("schuifStop").onclick=()=>schuifAan(false);
-$("schuifStandaard").onclick=()=>{tekenSchuif(blokLijst());$("schuifMsg").className="stil";$("schuifMsg").textContent="De standaard volgorde staat klaar. Tik op Klaar om te bewaren."};
+$("schuifStandaard").onclick=()=>{schuifWeg=[];tekenSchuif(blokLijst());$("schuifMsg").className="stil";$("schuifMsg").textContent="Alle blokken staan weer op de gewone plek. Tik op Klaar om te bewaren."};
 $("schuifKlaar").onclick=async()=>{
   const nu=schuifBlokken().map(b=>b.dataset.blok),std=blokLijst().map(b=>b.url),knoppen=["schuifKlaar","schuifStandaard","schuifStop"];
   knoppen.forEach(i=>$(i).disabled=true);
-  const {data,error}=await sb.auth.updateUser({data:{blokken:nu.join()===std.join()?null:nu}});
+  const {data,error}=await sb.auth.updateUser({data:{blokken:nu.join()===std.join()?null:nu,blokken_weg:schuifWeg.length?schuifWeg:null}});
   if(!schuift)return;
   if(error){knoppen.forEach(i=>$(i).disabled=false);return meld($("schuifMsg"),fout(error))}
   gebruiker=data.user;schuifAan(false);
 };
 $("blokken").addEventListener("click",e=>{
+  const min=e.target.closest("[data-min]");
+  if(min){
+    const b=min.closest("[data-blok]"),l=schuifBlokken(),buur=l[l.indexOf(b)+1]||l[l.indexOf(b)-1];
+    schuifWeg.push(b.dataset.blok);b.remove();pijlen();tekenWeg();
+    $("schuifMsg").className="stil";$("schuifMsg").textContent=`${b.dataset.naam} is weggehaald. Je vindt het onderaan terug.`;
+    buur?.querySelector("[data-min]").focus({preventScroll:true});return;
+  }
   const k=e.target.closest("[data-pijl]");if(!k)return;
   const b=k.closest("[data-blok]"),l=schuifBlokken(),doel=l[l.indexOf(b)+ +k.dataset.pijl];if(!doel)return;
   verzet(b,doel);zegPlek(b);(k.disabled?b.querySelector("[data-pijl]:not(:disabled)"):k)?.focus();
 });
+$("wegLijst").onclick=e=>{
+  const u=e.target.dataset.terug,a=u&&blokLijst().find(b=>b.url===u);if(!a)return;
+  schuifWeg=schuifWeg.filter(x=>x!==u);$("blokken").insertAdjacentHTML("beforeend",schuifBlok(a));pijlen();tekenWeg();
+  $("schuifMsg").className="stil";$("schuifMsg").textContent=`${a.naam} staat weer op Home, op de laatste plek.`;
+};
 // Slepen met vinger of muis
 function volg(){
   if(!sleep)return;const {b,x,y}=sleep;
@@ -304,7 +326,7 @@ function pakOp(b,e){
   requestAnimationFrame(rol);
 }
 $("blokken").addEventListener("pointerdown",e=>{
-  const b=e.target.closest("[data-blok]");if(!schuift||sleep||wachtOp||!b||e.target.closest("[data-pijl]")||e.button)return;
+  const b=e.target.closest("[data-blok]");if(!schuift||sleep||wachtOp||!b||e.target.closest("button")||e.button)return;
   if(e.pointerType==="mouse"){e.preventDefault();return pakOp(b,e)}
   wachtOp={id:e.pointerId,x:e.clientX,y:e.clientY,t:setTimeout(()=>{if(schuift)pakOp(b,e)},220)};
 });

@@ -104,3 +104,8 @@ details.toevoeg{margin-top:12px;padding:6px 18px}details.toevoeg[open]{padding-b
 .pijlen button:disabled{opacity:.35;cursor:default}.pijlen button:focus-visible{outline:3px solid var(--blauw);outline-offset:1px}
 .pijlen button svg{width:20px;height:20px;stroke-width:2.2}
 @media (max-width:359px){.pijlen{top:8px;right:8px;gap:4px}.pijlen button{width:36px;height:36px}}
+.schuifblok>svg{margin-top:46px;width:28px;height:28px}.schuifblok .min{position:absolute;top:10px;left:10px;width:40px;height:40px;border:0;border-radius:50%;background:#b3261e;color:#fff;display:grid;place-items:center;padding:0;cursor:pointer;touch-action:manipulation}
+.schuifblok .min svg{width:20px;height:20px;stroke-width:2.6}.schuifblok .min:focus-visible{outline:3px solid var(--blauw);outline-offset:1px}
+#wegLijst .rij svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}#wegVak{margin-bottom:14px}
+#blokLet .vak{display:block;margin-bottom:12px;background:var(--nieuw);color:inherit;text-decoration:none}#blokLet .leegtekst{margin-bottom:12px}
+@media (max-width:359px){.schuifblok>svg{margin-top:38px;width:24px;height:24px}.schuifblok .min{top:8px;left:8px;width:36px;height:36px}}
