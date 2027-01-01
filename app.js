@@ -31,11 +31,11 @@ const APPS=[
 const leden='<circle cx="9" cy="8" r="3.800"/><path d="M2.500 20c.3-4 2.800-5.800 6.500-5.800s6.200 1.800 6.500 5.800M15.500 4.600a3.600 3.600 0 0 1 0 6.800M18 14.800c2.200.7 3.400 2.400 3.600 5.200"/>';
 const kalender='<rect x="3.500" y="5" width="17" height="15.500" rx="2"/><path d="M3.500 10h17M8 2.800V7M16 2.800V7M12 12.800v5M9.500 15.300h5"/>';
 const BEHEER=[
-  {naam:"Leden",url:"wedstrijdkosten/admin.html?v=personen",icoon:leden,let:()=>D.aanvragen>0,info:()=>D.aanvragen?`${D.aanvragen} ${D.aanvragen===1?"aanvraag wacht":"aanvragen wachten"} op jou`:"Naam en mailadres koppelen",mag:["leden","aanvragen"]},
+  {naam:"Leden",url:"wedstrijdkosten/admin.html?v=personen",icoon:leden,let:()=>D.aanvragen>0,info:()=>D.aanvragen?`${D.aanvragen} ${D.aanvragen===1?"aanvraag wacht":"aanvragen wachten"} op jou`:"Naam en mailadres koppelen",mag:["leden","aanvragen","toekennen"]},
   {naam:"Wedstrijden",url:"wedstrijdkosten/admin.html?v=wedstrijden",icoon:kalender,info:()=>"Komen in ieders agenda",mag:["wedstrijden"]},
   {naam:"Bedragen",url:"wedstrijdkosten/admin.html?v=bedragen",icoon:APPS[1].icoon,info:()=>"Kosten per wedstrijd of persoon",mag:["bedragen"]},
   {naam:"Clubrecords",url:"clubrecords/admin.html",icoon:APPS[0].icoon,info:()=>"Toevoegen en wijzigen",mag:["records"]},
-  {naam:"Rollen en machtigingen",url:"wedstrijdkosten/admin.html?v=functies",icoon:'<path d="M12 2.800 4.500 5.800v5.700c0 4.700 3.100 8 7.500 9.700 4.400-1.700 7.500-5 7.500-9.700V5.800z"/><path d="m8.500 11.800 2.500 2.500 4.500-4.800"/>',info:()=>"Wie mag wat?",mag:[]}
+  {naam:"Rollen en machtigingen",url:"wedstrijdkosten/admin.html?v=functies",icoon:'<path d="M12 2.800 4.500 5.800v5.700c0 4.700 3.100 8 7.500 9.700 4.400-1.700 7.500-5 7.500-9.700V5.800z"/><path d="m8.500 11.800 2.500 2.500 4.500-4.800"/>',info:()=>"Wie mag wat?",mag:["rollen"]}
 ];
 const mag=r=>!!D.rechten&&(D.rechten.hoofd||D.rechten.rechten.includes(r));
 
