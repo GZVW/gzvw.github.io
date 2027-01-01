@@ -35,7 +35,7 @@ const BEHEER=[
   {naam:"Wedstrijden",url:"wedstrijdkosten/admin.html?v=wedstrijden",icoon:kalender,info:()=>"Komen in ieders agenda",mag:["wedstrijden"]},
   {naam:"Bedragen",url:"wedstrijdkosten/admin.html?v=bedragen",icoon:APPS[1].icoon,info:()=>"Kosten per wedstrijd of persoon",mag:["bedragen"]},
   {naam:"Clubrecords",url:"clubrecords/admin.html",icoon:APPS[0].icoon,info:()=>"Toevoegen en wijzigen",mag:["records"]},
-  {naam:"Functies",url:"wedstrijdkosten/admin.html?v=functies",icoon:'<path d="M12 2.800 4.500 5.800v5.700c0 4.700 3.100 8 7.500 9.700 4.400-1.700 7.500-5 7.500-9.700V5.800z"/><path d="m8.500 11.800 2.500 2.500 4.500-4.800"/>',info:()=>"Wie mag wat?",mag:[]}
+  {naam:"Rollen en machtigingen",url:"wedstrijdkosten/admin.html?v=functies",icoon:'<path d="M12 2.800 4.500 5.800v5.700c0 4.700 3.100 8 7.500 9.700 4.400-1.700 7.500-5 7.500-9.700V5.800z"/><path d="m8.500 11.800 2.500 2.500 4.500-4.800"/>',info:()=>"Wie mag wat?",mag:[]}
 ];
 const mag=r=>!!D.rechten&&(D.rechten.hoofd||D.rechten.rechten.includes(r));
 
@@ -171,7 +171,7 @@ async function laad(){
     pak(sb.rpc("is_admin")).then(r=>{N.admin=r===true;if(gebruiker?.id===uid)HMenu.rol(N.admin)}),
     pak(sb.rpc("hm_mijn_status")).then(r=>N.status=r),
     pak(sb.rpc("hm_aanvragen_lijst")).then(r=>N.aanvragen=r.filter(x=>!x.afgewezen).length),
-    haalRechten().then(r=>{N.rechten=r;N.hoofd=r.hoofd}),
+    haalRechten().then(r=>{N.rechten=r;N.hoofd=r.hoofd;if(gebruiker?.id===uid)HMenu.bewaarTijd(r)}),
     Promise.all([pak(sb.from("hm_meldingen").select("id,soort,titel,tekst,gemaakt").order("gemaakt",{ascending:false}).limit(50)),
       pak(sb.from("hm_gezien").select("tot").maybeSingle())]).then(([m,g])=>{N.meldingen=m;N.gezien=g?.tot||gebruiker.created_at})
   ]);
@@ -306,7 +306,7 @@ function profiel(){
   $("startVak").hidden=!klaar;
   if(klaar){const l=schermen(),k=gebruiker.user_metadata?.start;$("startKeuze").innerHTML=l.map(([w,n])=>`<option value="${esc(w)}">${esc(n)}</option>`).join("");$("startKeuze").value=l.some(([w])=>w===k)?k:"home"}
   $("gegevens").innerHTML=`<div><dt>Naam</dt><dd>${klaar?D.personen.map(p=>esc(p.naam)).join("<br>")||"Nog niet gekoppeld<small>Vraag een beheerder om je mailadres te koppelen.</small>":"Laden..."}</dd></div>
-    <div><dt>Mailadres</dt><dd>${esc(gebruiker.email)}</dd></div>${D.hoofd||D.rechten?.functie?`<div><dt>Functie</dt><dd>${D.hoofd?"Hoofdbeheerder":esc(D.rechten.functie)}</dd></div>`:""}
+    <div><dt>Mailadres</dt><dd>${esc(gebruiker.email)}</dd></div>${D.hoofd||D.rechten?.functie?`<div><dt>Rol</dt><dd>${D.hoofd?"Hoofdbeheerder":esc(D.rechten.functie)}</dd></div>`:""}
     <p class="stil">Klopt je naam of mailadres niet? Geef het door aan een beheerder.</p>`;
   if(!D.records){$("mijnRecords").innerHTML=wacht();return}
   const namen=D.personen.map(p=>norm(p.naam)),r=D.records.filter(x=>namen.some(n=>norm(x.naam).includes(n))).sort((a,b)=>String(b.datum||"").localeCompare(String(a.datum||"")));
@@ -423,7 +423,7 @@ async function maakBackup(naam){
     const L=new Map(leden.map(x=>[x.id,x])),R=new Map(bh.map(x=>[x.persoon_id,functies?functies.find(f=>f.id===x.functie_id)?.naam:x.semi===false?"beheerder":"semi-beheerder"])),W=new Map(wedstrijden.map(x=>[x.id,x]));
     const geld=n=>Number(n).toFixed(2).replace(".",","),op=k=>(a,b)=>String(a[k]||"").localeCompare(String(b[k]||""),"nl");
     const zip=maakZip([
-      ["leden.csv",csv(["Naam","Mailadres","Functie","Niet in keuzelijsten"],[...leden].sort(op("naam")).map(p=>[p.naam,p.email,R.get(p.id)||"lid",p.verborgen?"ja":"nee"]))],
+      ["leden.csv",csv(["Naam","Mailadres","Rol","Niet in keuzelijsten"],[...leden].sort(op("naam")).map(p=>[p.naam,p.email,R.get(p.id)||"lid",p.verborgen?"ja":"nee"]))],
       ["wedstrijden.csv",csv(["Datum","Naam","Plaats"],[...wedstrijden].sort(op("datum")).map(w=>[w.datum,w.naam,w.plaats]))],
       ["bedragen.csv",csv(["Datum","Wedstrijd","Naam","Bedrag","Opmerking"],kosten.map(k=>({k,w:W.get(k.wedstrijd_id)||{},p:L.get(k.persoon_id)||{}})).sort((a,b)=>op("datum")(a.w,b.w)||op("naam")(a.p,b.p)).map(({k,w,p})=>[w.datum,w.naam,p.naam,geld(k.bedrag),k.opmerking]))],
       ["clubrecords.csv",csv(["Categorie","Baan","Slag","Afstand","Naam","Tijd","Datum","Plaats"],[...records].sort((a,b)=>op("categorie")(a,b)||op("baan")(a,b)||op("slag")(a,b)||a.afstand-b.afstand).map(r=>[r.categorie,r.baan,r.slag,r.afstand,r.naam,r.tijd,r.datum,r.plaats]))],

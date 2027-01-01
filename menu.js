@@ -57,21 +57,25 @@ header .hm-wissel a[aria-current]{background:#fff;border-color:#fff;color:#0c1f3
     const hier=location.pathname.includes("/clubrecords/")?"records":new URLSearchParams(location.search).get("v")||location.hash.slice(1)||"bedragen";
     const w=document.createElement("nav");w.className="hm-wissel";w.setAttribute("aria-label","Beheer");
     // Alleen de onderdelen waar iemand recht op heeft; onthouden, zodat de knoppen niet verspringen
-    const teken=r=>w.innerHTML=[["personen","Leden",["leden","aanvragen"]],["wedstrijden","Wedstrijden",["wedstrijden"]],["bedragen","Bedragen",["bedragen"]],["records","Records",["records"]],["functies","Functies",[]]]
+    const teken=r=>w.innerHTML=[["personen","Leden",["leden","aanvragen"]],["wedstrijden","Wedstrijden",["wedstrijden"]],["bedragen","Bedragen",["bedragen"]],["records","Records",["records"]],["functies","Rollen en machtigingen",[]]]
       .filter(([v,,m])=>v===hier||(r?r.hoofd||m.some(x=>r.rechten.includes(x)):v!=="functies")).map(([v,n])=>
       `<a href="${basis}${v==="records"?"clubrecords/admin.html":"wedstrijdkosten/admin.html?v="+v}"${v===hier?' aria-current="page"':""}>${n}</a>`).join("");
     let r=null;try{r=JSON.parse(localStorage.getItem("hm-rechten"))}catch(e){}
     teken(r);oud.replaceWith(w);
-    if(typeof sb!=="undefined")sb.rpc("hm_mijn_rechten").then(({data,error})=>{if(error)return;teken(data);try{localStorage.setItem("hm-rechten",JSON.stringify(data))}catch(e){}},()=>{});
+    if(typeof sb!=="undefined")sb.rpc("hm_mijn_rechten").then(({data,error})=>{if(error)return;teken(data);bewaarTijd(data);try{localStorage.setItem("hm-rechten",JSON.stringify(data))}catch(e){}},()=>{});
   }
   // In de apps: geen uitlogknop als er niemand is ingelogd
   if(typeof sb!=="undefined"){uit.hidden=true;sb.auth.onAuthStateChange((ev,s)=>{uit.hidden=!s})}
-  /* Automatisch uitloggen als het portaal een tijd niet is gebruikt. Aanpassen kan hier: */
+  /* Automatisch uitloggen als het portaal een tijd niet is gebruikt. De tijd stel je in bij Rollen en machtigingen;
+     dit geldt alleen zolang die nog niet bekend is: */
   const UITLOG={beheer:30*6e4,lid:7*864e5}; // beheerder na 30 minuten, lid na 7 dagen
   const doos=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}return null};
-  function wisRol(){doos("hm-rol",null);doos("hm-rechten",null);doos("hm-actief",null)}
+  function wisRol(){doos("hm-rol",null);doos("hm-rechten",null);doos("hm-uitlog",null);doos("hm-verlaten",null);doos("hm-actief",null)}
   const inlog=()=>{try{return Object.keys(localStorage).filter(k=>/^sb-.+-auth-token$/.test(k))}catch(e){return[]}};
-  const grens=()=>UITLOG[doos("hm-rol")||(/\/admin\.html$/.test(location.pathname)?"beheer":"lid")];
+  const minuten=()=>{const v=doos("hm-uitlog");return v===null||v===""||!(+v>=0)?null:+v};
+  const bewaarTijd=r=>{if(Number.isInteger(r?.uitlog))doos("hm-uitlog",r.uitlog)};
+  // Bij 0 minuten logt het verlaten van de app uit; blijft de app open liggen, dan na 30 minuten
+  const grens=()=>minuten()!==null?(minuten()||30)*6e4:UITLOG[doos("hm-rol")||(/\/admin\.html$/.test(location.pathname)?"beheer":"lid")];
   let vorige=0,bezigUit=false,let1=null;
   function actief(){const t=Date.now();if(t-vorige>5000){vorige=t;doos("hm-actief",t)}}
   async function verloopt(){
@@ -87,25 +91,41 @@ header .hm-wissel a[aria-current]{background:#fff;border-color:#fff;color:#0c1f3
     const t=+doos("hm-actief");if(!t||t>Date.now()+6e4)return actief();
     const over=grens()-(Date.now()-t);
     if(over<=0)return verloopt();
-    if(over>6e4){let1?.remove();let1=null}
+    if(over>Math.min(6e4,grens()/4)){let1?.remove();let1=null}
     else if(!let1&&!document.hidden){
       let1=document.createElement("div");let1.className="hm-let";let1.setAttribute("role","alert");
       let1.innerHTML='<span>Ben je er nog? Je wordt zo uitgelogd.</span><button type="button">Ik ben er nog</button>';
       let1.querySelector("button").onclick=()=>{vorige=0;actief();let1?.remove();let1=null};document.body.append(let1);
     }
   }
-  const oudeInlog=inlog().length>0;controleer();
+  const oudeInlog=inlog().length>0;let pauze=false;
+  // De app was verlaten en gaat nu weer open. Binnen het portaal doorklikken of verversen telt niet als verlaten.
+  const verlaten=+doos("hm-verlaten");doos("hm-verlaten",null);
+  const soort=performance.getEntriesByType("navigation")[0]?.type,intern=Date.now()-verlaten<30000&&(soort==="reload"||document.referrer.startsWith(location.origin+"/"));
+  if(oudeInlog&&minuten()===0&&verlaten&&!intern)verloopt();else controleer();
   const verlopen=(()=>{try{const v=sessionStorage.getItem("hm-verlopen");if(!bezigUit)sessionStorage.removeItem("hm-verlopen");return !!v&&!oudeInlog}catch(e){return false}})();
   if(!bezigUit){
     if(oudeInlog)actief();
     ["pointerdown","keydown","wheel","touchmove"].forEach(x=>addEventListener(x,()=>{controleer();if(!bezigUit&&!let1)actief()},{passive:true,capture:true}));
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)controleer()});
-    setInterval(controleer,15000);
+    setInterval(controleer,5000);
+    // 0 minuten: uitloggen zodra iemand de app verlaat. Niet bij het wisselen tussen pagina's van het portaal of het kiezen van een bestand.
+    document.addEventListener("click",e=>{if(e.target.type==="file")pauze=true},true);
+    ["change","cancel"].forEach(x=>document.addEventListener(x,e=>{if(e.target.type==="file")setTimeout(()=>{pauze=false},1500)},true));
+    document.addEventListener("visibilitychange",()=>{
+      if(minuten()!==0||!inlog().length)return;
+      if(!document.hidden){if(pauze)setTimeout(()=>{pauze=false},1500);else if(doos("hm-verlaten"))verloopt();return}
+      if(pauze)return;
+      doos("hm-verlaten",Date.now());
+      setTimeout(()=>{if(document.hidden&&!pauze)verloopt()},400); // gaat iemand naar een andere pagina van het portaal, dan gebeurt dit niet
+    });
     // Een app die rechtstreeks is geopend, vraagt zelf of iemand beheerder is
     if(typeof sb!=="undefined"&&oudeInlog&&!doos("hm-rol"))sb.rpc("is_admin").then(({data,error})=>{if(!error)HMenu.rol(data===true)},()=>{});
+    if(typeof sb!=="undefined"&&oudeInlog&&!oud&&minuten()===null)sb.rpc("hm_mijn_rechten").then(({data,error})=>{if(!error)bewaarTijd(data)},()=>{});
   }
   window.HMenu={
-    verlopen,
+    verlopen,bewaarTijd,
+    pauze(aan){pauze=aan}, // tijdens het vragen om een vingerafdruk
     rol(beheer){doos("hm-rol",beheer?"beheer":"lid")},
     toon(aan){nav.hidden=!aan;document.body.classList.toggle("hm-aan",aan)},
     actief(id){nav.querySelectorAll("a").forEach(a=>a.dataset.p===id?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"))},

@@ -17,7 +17,8 @@ const HVinger=(()=>{
   };
   async function stelIn(knop,msg){
     knop.disabled=true;msg.textContent="";
-    const {error}=await sb.auth.registerPasskey();
+    HMenu.pauze(true);
+    const {error}=await sb.auth.registerPasskey();setTimeout(()=>HMenu.pauze(false),1500);
     knop.disabled=false;
     if(error){if(tekst(error).startsWith("Dit toestel is al"))zet("ja");meld(msg,tekst(error));return false}
     zet("ja");return true;
