@@ -77,3 +77,16 @@ details.toevoeg{margin-top:12px;padding:6px 18px}details.toevoeg[open]{padding-b
 @media (prefers-color-scheme:dark){.pr summary small.top{color:#7fdba6}}
 .pr .rij{background:var(--blok2)}
 .spond{display:inline-block;margin-top:8px;background:var(--fel);color:var(--opfel);border-radius:99px;padding:9px 15px;font-weight:700;font-size:.86rem;text-decoration:none}
+
+/* Het portaal als app */
+#installeer{border:0;border-radius:24px;padding:26px 22px 18px;width:min(420px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow-y:auto;background:#fff;color:#12263a;text-align:center;box-sizing:border-box}
+#installeer::backdrop{background:rgba(4,14,26,.72)}
+#installeer img{border-radius:18px;display:block;margin:0 auto 14px}
+#installeer h2{margin:0;font-size:1.4rem;line-height:1.25;color:inherit}
+#installeer p{margin:10px 0 0;font-size:1.05rem;line-height:1.45;color:#46596c}
+#installeer ol{list-style:none;counter-reset:s;margin:18px 0 0;padding:0;text-align:left}
+#installeer li{counter-increment:s;display:grid;grid-template-columns:auto 44px 1fr;gap:12px;align-items:center;padding:12px 0;border-top:1px solid #dbe4ec;font-size:1.08rem;line-height:1.35}
+#installeer li::before{content:counter(s);font-weight:700;font-size:1.3rem;width:1ch}
+#installeer li svg{box-sizing:content-box;width:28px;height:28px;padding:8px;border-radius:12px;background:#e3f4fc;stroke:#0b5f86;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#installeer .groot{margin-top:20px;min-height:56px;font-size:1.12rem}
+#installeer .link{display:block;margin:8px auto 0;min-height:44px;padding:0 18px;color:#0b5f86}

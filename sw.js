@@ -1,5 +1,5 @@
-const CACHE="hoofdmenu-v15";
-const FILES=["./","index.html","style.css","app.js","menu.js","config.js","supabase.js","manifest.json","montserrat.woff2","logo-gzvw.png"];
+const CACHE="hoofdmenu-v17";
+const FILES=["./","index.html","style.css","app.js","installeer.js","menu.js","config.js","supabase.js","manifest.json","montserrat.woff2","logo-gzvw.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:"no-cache"})))));self.skipWaiting()});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith("hoofdmenu-")&&n!==CACHE).map(n=>caches.delete(n)))))});
 self.addEventListener("fetch",e=>{

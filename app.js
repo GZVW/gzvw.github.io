@@ -126,7 +126,7 @@ function toon(sessie){
   const binnen=!!sessie&&!herstel;
   $("loginBox").hidden=!!sessie;$("herstelBox").hidden=!(sessie&&herstel);$("wachtBox").hidden=true;
   $("inhoud").hidden=!binnen;HMenu.toon(binnen);
-  if(!sessie){gebruiker=null;klaar=false;D=LEEG();$("hoi").textContent="";$("zoek").value="";HMenu.ongelezen(0);
+  if(!sessie){HInstall.binnen(false);gebruiker=null;klaar=false;D=LEEG();$("hoi").textContent="";$("zoek").value="";HMenu.ongelezen(0);
     ["blokken","zoekUit","agendaUit","meldUit","gegevens","mijnRecords","tijdUit"].forEach(i=>$(i).innerHTML="");$("tijdMsg").textContent=$("wwMsg").textContent=$("backupMsg").textContent=$("herstelStatus").textContent="";wisHerstel();$("herstelBestand").value="";return}
   if(binnen&&gebruiker?.id!==sessie.user.id){gebruiker=sessie.user;klaar=false;D=LEEG();render();laad()}
 }
@@ -208,6 +208,7 @@ function render(){
   $("hoi").textContent=("Hoi "+voornamen()).trim();
   if(klaar)HMenu.ongelezen(nieuw().length);
   ({home,zoeken,agenda,meldingen,profiel,tijden})[p]();
+  if(klaar&&p==="home")HInstall.binnen(true);
 }
 addEventListener("hashchange",()=>{render();scrollTo(0,0)});
 
