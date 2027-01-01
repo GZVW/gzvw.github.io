@@ -57,7 +57,7 @@ header .hm-wissel a[aria-current]{background:#fff;border-color:#fff;color:#0c1f3
     const hier=location.pathname.includes("/clubrecords/")?"records":new URLSearchParams(location.search).get("v")||location.hash.slice(1)||"bedragen";
     const w=document.createElement("nav");w.className="hm-wissel";w.setAttribute("aria-label","Beheer");
     // Alleen de onderdelen waar iemand recht op heeft; onthouden, zodat de knoppen niet verspringen
-    const teken=r=>w.innerHTML=[["personen","Leden",["leden","aanvragen","toekennen"]],["wedstrijden","Wedstrijden",["wedstrijden"]],["bedragen","Bedragen",["bedragen"]],["records","Records",["records"]],["functies","Rollen en machtigingen",["rollen"]]]
+    const teken=r=>w.innerHTML=[["personen","Leden",["leden","aanvragen","toekennen"]],["wedstrijden","Wedstrijden",["wedstrijden"]],["bedragen","Bedragen",["bedragen","bedragen_zien"]],["records","Records",["records"]],["functies","Rollen en machtigingen",["rollen"]]]
       .filter(([v,,m])=>v===hier||(r?r.hoofd||m.some(x=>r.rechten.includes(x)):v!=="functies")).map(([v,n])=>
       `<a href="${basis}${v==="records"?"clubrecords/admin.html":"wedstrijdkosten/admin.html?v="+v}"${v===hier?' aria-current="page"':""}>${n}</a>`).join("");
     let r=null;try{r=JSON.parse(localStorage.getItem("hm-rechten"))}catch(e){}

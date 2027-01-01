@@ -33,7 +33,7 @@ const kalender='<rect x="3.500" y="5" width="17" height="15.500" rx="2"/><path d
 const BEHEER=[
   {naam:"Leden",url:"wedstrijdkosten/admin.html?v=personen",icoon:leden,let:()=>D.aanvragen>0,info:()=>D.aanvragen?`${D.aanvragen} ${D.aanvragen===1?"aanvraag wacht":"aanvragen wachten"} op jou`:"Naam en mailadres koppelen",mag:["leden","aanvragen","toekennen"]},
   {naam:"Wedstrijden",url:"wedstrijdkosten/admin.html?v=wedstrijden",icoon:kalender,info:()=>"Komen in ieders agenda",mag:["wedstrijden"]},
-  {naam:"Bedragen",url:"wedstrijdkosten/admin.html?v=bedragen",icoon:APPS[1].icoon,info:()=>"Kosten per wedstrijd of persoon",mag:["bedragen"]},
+  {naam:"Bedragen",url:"wedstrijdkosten/admin.html?v=bedragen",icoon:APPS[1].icoon,info:()=>"Kosten per wedstrijd of persoon",mag:["bedragen","bedragen_zien"]},
   {naam:"Clubrecords",url:"clubrecords/admin.html",icoon:APPS[0].icoon,info:()=>"Toevoegen en wijzigen",mag:["records"]},
   {naam:"Rollen en machtigingen",url:"wedstrijdkosten/admin.html?v=functies",icoon:'<path d="M12 2.800 4.500 5.800v5.700c0 4.700 3.100 8 7.500 9.700 4.400-1.700 7.500-5 7.500-9.700V5.800z"/><path d="m8.500 11.800 2.500 2.500 4.500-4.800"/>',info:()=>"Wie mag wat?",mag:["rollen"]}
 ];
@@ -149,7 +149,7 @@ async function haalRechten(){
   const {data,error}=await sb.rpc("hm_mijn_rechten");if(!error)return data;
   if(error.code!=="PGRST202")throw error;
   // Zolang functies.sql niet is uitgevoerd: de oude rollen
-  const rol=await pak(sb.rpc("hm_mijn_rol")),alle=["leden","aanvragen","wedstrijden","bedragen","records","backup"];
+  const rol=await pak(sb.rpc("hm_mijn_rol")),alle=["leden","leden_mail","leden_weg","tijden","aanvragen","wedstrijden","bedragen","records","backup"];
   return {hoofd:rol==="hoofd",oud:true,functie:rol==="semi"?"Semi-beheerder":rol==="beheerder"?"Beheerder":null,rechten:rol==="lid"?[]:rol==="semi"?[...alle,"gewoon"]:alle};
 }
 async function laad(){
