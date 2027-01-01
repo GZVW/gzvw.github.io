@@ -93,3 +93,14 @@ details.toevoeg{margin-top:12px;padding:6px 18px}details.toevoeg[open]{padding-b
 #installeer .tip{font-size:.95rem;margin-top:4px}
 .of{display:flex;align-items:center;gap:12px;margin:18px 0 0;color:var(--stil);font-size:.88rem}.of::before,.of::after{content:"";flex:1;height:1px;background:var(--lijn)}
 #vingerKaart{margin-bottom:12px}#kaartKnoppen{display:flex;align-items:center;gap:18px;margin-top:12px}#kaartKnoppen[hidden]{display:none}
+
+/* Blokken verplaatsen */
+#schuifKnop{display:block;margin:12px auto 0;min-height:44px}#schuifKnop[hidden]{display:none}
+#schuifBalk{position:sticky;z-index:20;bottom:calc(84px + env(safe-area-inset-bottom));margin-top:14px;padding:8px 8px 8px 18px;border-radius:99px;background:var(--bg);border:1px solid var(--lijn);box-shadow:0 6px 20px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:space-between;gap:10px}#schuifBalk[hidden]{display:none}#schuifUitleg{margin:0 4px 12px}#schuifUitleg p{margin-top:0}#schuifUitleg p+p{margin-top:6px;font-weight:700}
+.schuifblok{position:relative;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;outline:2px dashed var(--lijn);outline-offset:-2px}
+.schuifblok.sleept{z-index:5;cursor:grabbing;background:var(--nieuw);outline:2px solid var(--blauw);box-shadow:0 12px 28px rgba(0,0,0,.28);pointer-events:none}
+.pijlen{position:absolute;top:10px;right:10px;display:flex;gap:6px}
+.pijlen button{width:40px;height:40px;border:0;border-radius:50%;background:var(--veld);color:var(--tekst);display:grid;place-items:center;cursor:pointer;padding:0;touch-action:manipulation}
+.pijlen button:disabled{opacity:.35;cursor:default}.pijlen button:focus-visible{outline:3px solid var(--blauw);outline-offset:1px}
+.pijlen button svg{width:20px;height:20px;stroke-width:2.2}
+@media (max-width:359px){.pijlen{top:8px;right:8px;gap:4px}.pijlen button{width:36px;height:36px}}

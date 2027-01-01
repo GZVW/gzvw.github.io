@@ -130,7 +130,7 @@ function toon(sessie){
   const binnen=!!sessie&&!herstel;
   $("loginBox").hidden=!!sessie;$("herstelBox").hidden=!(sessie&&herstel);$("wachtBox").hidden=true;
   $("inhoud").hidden=!binnen;HMenu.toon(binnen);
-  if(!sessie){HInstall.binnen(false);HVinger.wis();begin=true;straks=null;gebruiker=null;klaar=false;D=LEEG();$("hoi").textContent="";$("zoek").value="";HMenu.ongelezen(0);
+  if(!sessie){HInstall.binnen(false);HVinger.wis();begin=true;straks=null;gebruiker=null;if(schuift)schuifAan(false);$("schuifKnop").hidden=true;klaar=false;D=LEEG();$("hoi").textContent="";$("zoek").value="";HMenu.ongelezen(0);
     ["blokken","zoekUit","agendaUit","meldUit","gegevens","mijnRecords","tijdUit"].forEach(i=>$(i).innerHTML="");$("startMsg").textContent=$("tijdMsg").textContent=$("wwMsg").textContent=$("backupMsg").textContent=$("herstelStatus").textContent="";wisHerstel();$("herstelBestand").value="";return}
   if(binnen&&gebruiker?.id!==sessie.user.id){gebruiker=sessie.user;klaar=false;D=LEEG();if(begin&&naarBegin())return;if(pagina()==="profiel")HVinger.profiel();render();laad()}
 }
@@ -223,7 +223,7 @@ function render(){
   ({home,zoeken,agenda,meldingen,profiel,tijden})[p]();
   if(klaar&&p==="home")HInstall.binnen(true);
 }
-addEventListener("hashchange",()=>{if(pagina()==="profiel"&&gebruiker)HVinger.profiel();render();scrollTo(0,0)});
+addEventListener("hashchange",()=>{if(schuift)schuifAan(false);if(pagina()==="profiel"&&gebruiker)HVinger.profiel();render();scrollTo(0,0)});
 
 function blokLijst(){
   const r=D.rechten,b=r?BEHEER.filter(x=>x.mag.length?x.mag.some(mag):r.hoofd&&!r.oud):[];
@@ -239,11 +239,94 @@ function naarBegin(){ // true: er wordt een andere app geopend
   else if(["clubrecords/","wedstrijdkosten/"].includes(k)){location.replace(k);return true}
   else if(BEHEER.some(b=>b.url===k))straks=k;
 }
+// Ieders eigen volgorde (bij het account bewaard). Een nieuw blok komt achteraan.
+function opVolgorde(lijst){
+  const v=gebruiker.user_metadata?.blokken;if(!Array.isArray(v))return lijst;
+  const plek=b=>{const i=v.indexOf(b.url);return i<0?v.length:i};
+  return lijst.map((b,i)=>[b,i]).sort(([a,i],[b,j])=>plek(a)-plek(b)||i-j).map(([b])=>b);
+}
 function home(){
-  const apps=klaar?blokLijst():[];if(klaar)HVinger.home();
+  if(schuift)return; // niet opnieuw tekenen terwijl iemand de blokken verplaatst
+  const apps=klaar?opVolgorde(blokLijst()):[];if(klaar)HVinger.home();
+  $("schuifKnop").hidden=apps.length<2;
   $("blokken").innerHTML=apps.map(a=>`<a class="blok${a.let?.()?" attentie":""}" href="${a.url}">${svg(a.icoon)}<b>${esc(a.naam)}</b><small>${esc(a.info())}</small></a>`).join("")
     +'<div class="blok leeg" aria-hidden="true"></div>'.repeat(Math.max(apps.length%2,AANTAL-apps.length));
 }
+/* ---- Blokken verplaatsen ---- */
+let schuift=false,sleep=null;
+const PIJL={terug:'<path d="M15 5l-7 7 7 7"/>',verder:'<path d="M9 5l7 7-7 7"/>'};
+const schuifBlokken=()=>[...$("blokken").querySelectorAll("[data-blok]")];
+function tekenSchuif(lijst){
+  $("blokken").innerHTML=lijst.map(a=>`<div class="blok schuifblok" data-blok="${esc(a.url)}" data-naam="${esc(a.naam)}">${svg(a.icoon)}<span class="pijlen"><button type="button" data-pijl="-1" aria-label="${esc(a.naam)} een plek terug">${svg(PIJL.terug)}</button><button type="button" data-pijl="1" aria-label="${esc(a.naam)} een plek verder">${svg(PIJL.verder)}</button></span><b>${esc(a.naam)}</b></div>`).join("");
+  pijlen();
+}
+function pijlen(){const l=schuifBlokken();l.forEach((b,i)=>{b.querySelector('[data-pijl="-1"]').disabled=!i;b.querySelector('[data-pijl="1"]').disabled=i===l.length-1})}
+function zegPlek(b){const l=schuifBlokken();$("schuifMsg").className="stil";$("schuifMsg").textContent=`${b.dataset.naam} staat nu op plek ${l.indexOf(b)+1} van ${l.length}.`}
+function schuifAan(aan){
+  stopWacht();schuift=aan;sleep=null;$("schuifBalk").hidden=$("schuifUitleg").hidden=!aan;$("schuifKnop").hidden=aan;$("schuifMsg").textContent="";
+  ["schuifKlaar","schuifStandaard","schuifStop"].forEach(i=>$(i).disabled=false);
+  if(aan)tekenSchuif(opVolgorde(blokLijst()));else if(gebruiker)home();
+}
+function verzet(b,doel){ // zet b op de plek van doel
+  const l=schuifBlokken();l.indexOf(b)<l.indexOf(doel)?doel.after(b):doel.before(b);pijlen();
+}
+$("schuifKnop").onclick=()=>{schuifAan(true);scrollTo(0,0)};
+$("schuifStop").onclick=()=>schuifAan(false);
+$("schuifStandaard").onclick=()=>{tekenSchuif(blokLijst());$("schuifMsg").className="stil";$("schuifMsg").textContent="De standaard volgorde staat klaar. Tik op Klaar om te bewaren."};
+$("schuifKlaar").onclick=async()=>{
+  const nu=schuifBlokken().map(b=>b.dataset.blok),std=blokLijst().map(b=>b.url),knoppen=["schuifKlaar","schuifStandaard","schuifStop"];
+  knoppen.forEach(i=>$(i).disabled=true);
+  const {data,error}=await sb.auth.updateUser({data:{blokken:nu.join()===std.join()?null:nu}});
+  if(!schuift)return;
+  if(error){knoppen.forEach(i=>$(i).disabled=false);return meld($("schuifMsg"),fout(error))}
+  gebruiker=data.user;schuifAan(false);
+};
+$("blokken").addEventListener("click",e=>{
+  const k=e.target.closest("[data-pijl]");if(!k)return;
+  const b=k.closest("[data-blok]"),l=schuifBlokken(),doel=l[l.indexOf(b)+ +k.dataset.pijl];if(!doel)return;
+  verzet(b,doel);zegPlek(b);(k.disabled?b.querySelector("[data-pijl]:not(:disabled)"):k)?.focus();
+});
+// Slepen met vinger of muis
+function volg(){
+  if(!sleep)return;const {b,x,y}=sleep;
+  b.style.transform="";const r=b.getBoundingClientRect();
+  b.style.transform=`translate(${x-sleep.dx-r.left}px,${y-sleep.dy-r.top}px) scale(1.04)`;
+}
+// Met de vinger eerst even vasthouden, zodat vegen gewoon blijft scrollen. Met de muis meteen.
+let wachtOp=null;
+const stopWacht=()=>{if(wachtOp){clearTimeout(wachtOp.t);wachtOp=null}};
+function pakOp(b,e){
+  const r=b.getBoundingClientRect();stopWacht();
+  sleep={b,id:e.pointerId,x:e.clientX,y:e.clientY,dx:e.clientX-r.left,dy:e.clientY-r.top,begin:schuifBlokken().indexOf(b)};
+  b.classList.add("sleept");try{navigator.vibrate?.(15)}catch(x){}
+  const rol=()=>{ // schuift de pagina mee bij de boven- of onderrand
+    if(!sleep)return;const h=innerHeight-150,s=sleep.y<70?-8:sleep.y>h?8:0;if(s){scrollBy(0,s);volg()}requestAnimationFrame(rol)};
+  requestAnimationFrame(rol);
+}
+$("blokken").addEventListener("pointerdown",e=>{
+  const b=e.target.closest("[data-blok]");if(!schuift||sleep||wachtOp||!b||e.target.closest("[data-pijl]")||e.button)return;
+  if(e.pointerType==="mouse"){e.preventDefault();return pakOp(b,e)}
+  wachtOp={id:e.pointerId,x:e.clientX,y:e.clientY,t:setTimeout(()=>{if(schuift)pakOp(b,e)},220)};
+});
+$("blokken").addEventListener("touchmove",e=>{if(sleep&&e.cancelable)e.preventDefault()},{passive:false});
+$("blokken").addEventListener("contextmenu",e=>{if(schuift)e.preventDefault()});
+addEventListener("pointermove",e=>{
+  if(wachtOp&&e.pointerId===wachtOp.id&&Math.hypot(e.clientX-wachtOp.x,e.clientY-wachtOp.y)>8)stopWacht();
+  if(!sleep||e.pointerId!==sleep.id)return;
+  sleep.x=e.clientX;sleep.y=e.clientY;
+  const doel=schuifBlokken().find(d=>{if(d===sleep.b)return false;const r=d.getBoundingClientRect(),m=.2;
+    return sleep.x>r.left+r.width*m&&sleep.x<r.right-r.width*m&&sleep.y>r.top+r.height*m&&sleep.y<r.bottom-r.height*m});
+  if(doel)verzet(sleep.b,doel);
+  volg();
+});
+function laatLos(e){
+  if(wachtOp&&e.pointerId===wachtOp.id)stopWacht();
+  if(!sleep||e.pointerId!==sleep.id)return;
+  const {b,begin}=sleep;sleep=null;b.classList.remove("sleept");b.style.transform="";
+  if(schuifBlokken().indexOf(b)!==begin)zegPlek(b);
+}
+addEventListener("pointerup",laatLos);addEventListener("pointercancel",laatLos);
+
 const recordRij=(r,naam=true)=>`<div class="rij twee"><div><b>${esc(r.afstand)}m ${esc(r.slag.toLowerCase())}</b><small>${naam?esc(r.naam)+"<br>":""}${esc(r.categorie)}, ${esc(r.baan)}${r.datum?", "+datumNL(r.datum):""}</small></div><div class="r">${esc(r.tijd)}</div></div>`;
 const isSpond=u=>/^https:\/\/[a-z0-9.-]*spond[a-z0-9.-]*(\/|$)/i.test(u||"");
 const wedstrijdRij=w=>`<div class="rij"><div class="dag"><b>${+w.datum.slice(8)}</b><small>${DAG[new Date(w.datum+"T12:00").getDay()]}</small></div><div><b>${esc(w.naam)}</b>${w.plaats?`<small>${esc(w.plaats)}</small>`:""}${w.datum>=vandaag()&&isSpond(w.spond_link)?`<a class="spond" href="${esc(w.spond_link)}" target="_blank" rel="noopener noreferrer">Aanmelden in Spond</a>`:""}</div></div>`;
