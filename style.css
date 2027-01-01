@@ -90,3 +90,4 @@ details.toevoeg{margin-top:12px;padding:6px 18px}details.toevoeg[open]{padding-b
 #installeer li svg{box-sizing:content-box;width:28px;height:28px;padding:8px;border-radius:12px;background:#e3f4fc;stroke:#0b5f86;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #installeer .groot{margin-top:20px;min-height:56px;font-size:1.12rem}
 #installeer .link{display:block;margin:8px auto 0;min-height:44px;padding:0 18px;color:#0b5f86}
+#installeer .tip{font-size:.95rem;margin-top:4px}

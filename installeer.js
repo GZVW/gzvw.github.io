@@ -8,7 +8,7 @@ const HInstall=(()=>{
   const inApp=/FBAN|FBAV|Instagram|; wv\)|GSA\//.test(ua)||(ios&&!/Safari\//.test(ua));
   const macSafari=/Macintosh/.test(ua)&&!ios&&!chromium&&!firefox;
   const isApp=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
-  const WAAR=mobiel?"je startscherm":"je computer",SLEUTEL="hm-installeer";
+  const WAAR=mobiel?"je startscherm":"je computer",SLEUTEL="hm-installeer",WACHT=30*864e5;
   const lees=()=>{try{return localStorage.getItem(SLEUTEL)}catch(e){return null}},zet=v=>{try{localStorage.setItem(SLEUTEL,v)}catch(e){}};
   let vraag=null,binnen=false;
 
@@ -27,33 +27,38 @@ const HInstall=(()=>{
   }
   const kop=(t,s)=>`<img src="icon-192.png?v=2" width="72" height="72" alt=""><h2 id="inTitel">${t}</h2>${s?`<p>${s}</p>`:""}`;
   const open=h=>{const d=el("installeer");d.innerHTML=h;if(!d.open)d.showModal()};
-  function toon(){
-    if(vraag)return open(kop(`Zet GZVW op ${WAAR}`,"Dan open je het portaal met één tik, net als een gewone app.")+'<button type="button" class="pil breed groot" data-i="ja">Ja, zet hem erop</button><button type="button" class="link" data-i="later">Nu niet</button>');
+  function toon(vanzelf){
+    const later=`<button type="button" class="link" data-i="later">Nu niet</button>${vanzelf?'<p class="tip">Je kunt het later altijd nog doen via <b>Profiel</b>.</p>':""}`;
+    if(vraag)return open(kop(`Zet GZVW op ${WAAR}`,"Dan open je het portaal met één tik, net als een gewone app.")+'<button type="button" class="pil breed groot" data-i="ja">Ja, zet hem erop</button>'+later);
     const s=stappen();
     open(kop(s.kop||`Zet GZVW op ${WAAR}`,s.tekst||"Het zijn drie korte stappen.")+`<ol>${s.st.map(([i,t])=>`<li>${i}<span>${t}</span></li>`).join("")}</ol>${s.na?`<p>${s.na}</p>`:""}`
-      +(s.kopieer?'<button type="button" class="pil breed groot" data-i="kopieer">Adres kopiëren</button><button type="button" class="link" data-i="later">Sluiten</button>':'<button type="button" class="pil breed groot" data-i="later">Begrepen</button>'));
+      +(s.kopieer?'<button type="button" class="pil breed groot" data-i="kopieer">Adres kopiëren</button>'+later:'<button type="button" class="pil breed groot" data-i="begrepen">Begrepen</button>'+later));
   }
   function gelukt(){
     zet("klaar");vraag=null;
     open(kop("Gelukt!",android?"GZVW staat op je startscherm of tussen je apps. Dat kan een minuutje duren.":"GZVW staat nu tussen je programma's. Open het voortaan daar.")+'<button type="button" class="pil breed groot" data-i="dicht">Klaar</button>');
   }
-  // Vanzelf maar één keer per toestel; daarna alleen nog via de knop bij Profiel
+  // Vanzelf hooguit twee keer per toestel: na het inloggen en, als het niet is gelukt, na 30 dagen nog één keer.
+  // Bewaard: het tijdstip van de eerste keer, of "klaar" als er niets meer gevraagd hoeft te worden
   function probeer(){
     if(!binnen||isApp()||el("installeer").open)return;
-    if(lees())return;
+    const v=lees();
+    if(v==="gezien")return zet(String(Date.now())); // van de vorige versie: vanaf nu 30 dagen
+    if(v&&!(Date.now()-v>=WACHT))return;
     if(!vraag&&chromium&&!inApp)return; // de browser geeft zelf een seintje zodra het met één knop kan
-    zet("gezien");toon(); // meteen onthouden, ook als iemand de pagina sluit zonder te kiezen
+    zet(v?"klaar":String(Date.now()));toon(true); // meteen onthouden, ook als iemand de pagina sluit zonder te kiezen
   }
   addEventListener("beforeinstallprompt",e=>{e.preventDefault();vraag=e;probeer()});
   addEventListener("appinstalled",gelukt);
   el("installeer").onclick=async e=>{
     const k=e.target.closest("[data-i]");if(!k)return;
     if(k.dataset.i==="kopieer"){try{await navigator.clipboard.writeText(location.origin);k.textContent="Gekopieerd"}catch(x){k.textContent="Typ: "+location.host}return}
+    if(k.dataset.i==="begrepen")zet("klaar");
     if(k.dataset.i!=="ja"||!vraag)return el("installeer").close();
     const v=vraag;vraag=null;k.disabled=true;
     try{v.prompt();const {outcome}=await v.userChoice;if(outcome==="accepted"){if(lees()!=="klaar"){zet("klaar");k.textContent="Bezig..."}setTimeout(()=>{if(k.isConnected)gelukt()},8000)}else el("installeer").close()}
     catch(x){toon()}
   };
-  el("installeerVak").hidden=isApp();el("installeerKnop").textContent=`Zet op ${WAAR}`;el("installeerKnop").onclick=toon;
+  el("installeerVak").hidden=isApp();el("installeerKnop").textContent=`Zet op ${WAAR}`;el("installeerKnop").onclick=()=>toon();
   return{binnen(aan){binnen=aan;if(aan)probeer();else if(el("installeer").open)el("installeer").close()}};
 })();
