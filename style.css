@@ -91,3 +91,5 @@ details.toevoeg{margin-top:12px;padding:6px 18px}details.toevoeg[open]{padding-b
 #installeer .groot{margin-top:20px;min-height:56px;font-size:1.12rem}
 #installeer .link{display:block;margin:8px auto 0;min-height:44px;padding:0 18px;color:#0b5f86}
 #installeer .tip{font-size:.95rem;margin-top:4px}
+.of{display:flex;align-items:center;gap:12px;margin:18px 0 0;color:var(--stil);font-size:.88rem}.of::before,.of::after{content:"";flex:1;height:1px;background:var(--lijn)}
+#vingerKaart{margin-bottom:12px}#kaartKnoppen{display:flex;align-items:center;gap:18px;margin-top:12px}#kaartKnoppen[hidden]{display:none}

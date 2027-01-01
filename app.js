@@ -1,4 +1,4 @@
-const sb=supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_ANON_KEY);
+const sb=supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_ANON_KEY,{auth:{experimental:{passkey:true}}});
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const euro=n=>new Intl.NumberFormat("nl-NL",{style:"currency",currency:"EUR"}).format(n);
@@ -27,18 +27,22 @@ const APPS=[
     if(!D.personen.length)return"Nog niet aan jou gekoppeld";
     return D.tijden?.length?`${D.tijden.length} ${D.tijden.length===1?"tijd":"tijden"} bewaard`:"Je persoonlijke records"}}
 ];
-// Een beheerder ziet alleen deze blokken; een semi-beheerder ziet ze naast de gewone blokken
+// Beheerblokken: mag = de rechten waarmee iemand dit blok ziet. Zonder rechten in de lijst: alleen de hoofdbeheerder.
 const leden='<circle cx="9" cy="8" r="3.800"/><path d="M2.500 20c.3-4 2.800-5.800 6.500-5.800s6.200 1.800 6.500 5.800M15.500 4.600a3.600 3.600 0 0 1 0 6.800M18 14.800c2.200.7 3.400 2.400 3.600 5.200"/>';
 const kalender='<rect x="3.500" y="5" width="17" height="15.500" rx="2"/><path d="M3.500 10h17M8 2.800V7M16 2.800V7M12 12.800v5M9.500 15.300h5"/>';
 const BEHEER=[
-  {naam:"Leden",url:"wedstrijdkosten/admin.html?v=personen",icoon:leden,let:()=>D.aanvragen>0,info:()=>D.aanvragen?`${D.aanvragen} ${D.aanvragen===1?"aanvraag wacht":"aanvragen wachten"} op jou`:"Naam en mailadres koppelen"},
-  {naam:"Wedstrijden",url:"wedstrijdkosten/admin.html?v=wedstrijden",icoon:kalender,info:()=>"Komen in ieders agenda"},
-  {naam:"Bedragen",url:"wedstrijdkosten/admin.html?v=bedragen",icoon:APPS[1].icoon,info:()=>"Kosten per wedstrijd of persoon"},
-  {naam:"Clubrecords",url:"clubrecords/admin.html",icoon:APPS[0].icoon,info:()=>"Toevoegen en wijzigen"}
+  {naam:"Leden",url:"wedstrijdkosten/admin.html?v=personen",icoon:leden,let:()=>D.aanvragen>0,info:()=>D.aanvragen?`${D.aanvragen} ${D.aanvragen===1?"aanvraag wacht":"aanvragen wachten"} op jou`:"Naam en mailadres koppelen",mag:["leden","aanvragen"]},
+  {naam:"Wedstrijden",url:"wedstrijdkosten/admin.html?v=wedstrijden",icoon:kalender,info:()=>"Komen in ieders agenda",mag:["wedstrijden"]},
+  {naam:"Bedragen",url:"wedstrijdkosten/admin.html?v=bedragen",icoon:APPS[1].icoon,info:()=>"Kosten per wedstrijd of persoon",mag:["bedragen"]},
+  {naam:"Clubrecords",url:"clubrecords/admin.html",icoon:APPS[0].icoon,info:()=>"Toevoegen en wijzigen",mag:["records"]},
+  {naam:"Functies",url:"wedstrijdkosten/admin.html?v=functies",icoon:'<path d="M12 2.800 4.500 5.800v5.700c0 4.700 3.100 8 7.500 9.700 4.400-1.700 7.500-5 7.500-9.700V5.800z"/><path d="m8.500 11.800 2.500 2.500 4.500-4.800"/>',info:()=>"Wie mag wat?",mag:[]}
 ];
+const mag=r=>!!D.rechten&&(D.rechten.hoofd||D.rechten.rechten.includes(r));
 
-const LEEG=()=>({personen:[],records:null,kosten:null,agenda:null,meldingen:null,tijden:null,gezien:"",admin:false,hoofd:true,rol:null,status:null,aanvragen:0});
+const LEEG=()=>({personen:[],records:null,kosten:null,agenda:null,meldingen:null,tijden:null,gezien:"",admin:false,hoofd:false,rechten:null,status:null,aanvragen:0});
 let D=LEEG(),gebruiker=null,klaar=false,geladenOp=0,modus="in",herstel=/type=recovery/.test(location.hash);
+// Zonder gekozen pagina in het adres (app geopend of net ingelogd) begint het portaal op het scherm dat iemand bij Profiel koos
+let begin=!/^#(home|zoeken|agenda|meldingen|profiel|tijden)$/.test(location.hash),straks=null;
 const THUIS=location.origin+location.pathname.replace(/index\.html$/,"");
 
 /* ---- Inloggen ---- */
@@ -73,7 +77,7 @@ function zetModus(m){
   $("wwLabel").textContent=m==="nieuw"?"Kies een wachtwoord (minstens 8 tekens)":"Wachtwoord";
   $("loginKnop").textContent={in:"Inloggen",nieuw:"Account aanmaken",vergeten:"Stuur herstelmail"}[m];
   document.querySelectorAll(".links [data-m]").forEach(b=>b.hidden=b.dataset.m===m);
-  $("loginMsg").textContent="";
+  $("loginMsg").textContent="";HVinger.login(m==="in");
 }
 document.querySelector(".links").onclick=e=>{if(e.target.dataset.m)zetModus(e.target.dataset.m)};
 $("loginBox").onsubmit=async e=>{
@@ -126,9 +130,9 @@ function toon(sessie){
   const binnen=!!sessie&&!herstel;
   $("loginBox").hidden=!!sessie;$("herstelBox").hidden=!(sessie&&herstel);$("wachtBox").hidden=true;
   $("inhoud").hidden=!binnen;HMenu.toon(binnen);
-  if(!sessie){HInstall.binnen(false);gebruiker=null;klaar=false;D=LEEG();$("hoi").textContent="";$("zoek").value="";HMenu.ongelezen(0);
-    ["blokken","zoekUit","agendaUit","meldUit","gegevens","mijnRecords","tijdUit"].forEach(i=>$(i).innerHTML="");$("tijdMsg").textContent=$("wwMsg").textContent=$("backupMsg").textContent=$("herstelStatus").textContent="";wisHerstel();$("herstelBestand").value="";return}
-  if(binnen&&gebruiker?.id!==sessie.user.id){gebruiker=sessie.user;klaar=false;D=LEEG();render();laad()}
+  if(!sessie){HInstall.binnen(false);HVinger.wis();begin=true;straks=null;gebruiker=null;klaar=false;D=LEEG();$("hoi").textContent="";$("zoek").value="";HMenu.ongelezen(0);
+    ["blokken","zoekUit","agendaUit","meldUit","gegevens","mijnRecords","tijdUit"].forEach(i=>$(i).innerHTML="");$("startMsg").textContent=$("tijdMsg").textContent=$("wwMsg").textContent=$("backupMsg").textContent=$("herstelStatus").textContent="";wisHerstel();$("herstelBestand").value="";return}
+  if(binnen&&gebruiker?.id!==sessie.user.id){gebruiker=sessie.user;klaar=false;D=LEEG();if(begin&&naarBegin())return;if(pagina()==="profiel")HVinger.profiel();render();laad()}
 }
 
 /* ---- Gegevens ophalen ---- */
@@ -141,6 +145,13 @@ async function alles(tabel,kolommen,filter=q=>q){ // ook boven de 1000 regels
   }
 }
 const pak=async q=>{const {data,error}=await q;if(error)throw error;return data};
+async function haalRechten(){
+  const {data,error}=await sb.rpc("hm_mijn_rechten");if(!error)return data;
+  if(error.code!=="PGRST202")throw error;
+  // Zolang functies.sql niet is uitgevoerd: de oude rollen
+  const rol=await pak(sb.rpc("hm_mijn_rol")),alle=["leden","aanvragen","wedstrijden","bedragen","records","backup"];
+  return {hoofd:rol==="hoofd",oud:true,functie:rol==="semi"?"Semi-beheerder":rol==="beheerder"?"Beheerder":null,rechten:rol==="lid"?[]:rol==="semi"?[...alle,"gewoon"]:alle};
+}
 async function laad(){
   const uid=gebruiker.id,N=LEEG();geladenOp=Date.now();
   let pakTijden;
@@ -157,17 +168,19 @@ async function laad(){
     eigen(),
     alles("records","*").then(r=>N.records=r),
     alles("wk_wedstrijden","*").then(r=>N.agenda=r),
-    pak(sb.rpc("is_admin")).then(r=>N.admin=r===true),
+    pak(sb.rpc("is_admin")).then(r=>{N.admin=r===true;if(gebruiker?.id===uid)HMenu.rol(N.admin)}),
     pak(sb.rpc("hm_mijn_status")).then(r=>N.status=r),
     pak(sb.rpc("hm_aanvragen_lijst")).then(r=>N.aanvragen=r.filter(x=>!x.afgewezen).length),
-    pak(sb.rpc("hm_mijn_rol")).then(r=>N.rol=r),
-    pak(sb.rpc("hm_is_hoofdbeheerder")).then(r=>N.hoofd=r===true),
+    haalRechten().then(r=>{N.rechten=r;N.hoofd=r.hoofd}),
     Promise.all([pak(sb.from("hm_meldingen").select("id,soort,titel,tekst,gemaakt").order("gemaakt",{ascending:false}).limit(50)),
       pak(sb.from("hm_gezien").select("tot").maybeSingle())]).then(([m,g])=>{N.meldingen=m;N.gezien=g?.tot||gebruiker.created_at})
   ]);
   await pakTijden;
   if(gebruiker?.id!==uid)return;
-  D=N;klaar=true;render();
+  D=N;klaar=true;
+  // Een beheerscherm pas openen als zeker is dat iemand daar nog bij mag
+  if(straks&&pagina()==="home"&&!["wacht","afgewezen","geen"].includes(D.status)&&schermen().some(([w])=>w===straks)){const s=straks;straks=null;location.replace(s);return}
+  straks=null;render();
 }
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&gebruiker&&Date.now()-geladenOp>60000)laad()});
 
@@ -210,10 +223,24 @@ function render(){
   ({home,zoeken,agenda,meldingen,profiel,tijden})[p]();
   if(klaar&&p==="home")HInstall.binnen(true);
 }
-addEventListener("hashchange",()=>{render();scrollTo(0,0)});
+addEventListener("hashchange",()=>{if(pagina()==="profiel"&&gebruiker)HVinger.profiel();render();scrollTo(0,0)});
 
+function blokLijst(){
+  const r=D.rechten,b=r?BEHEER.filter(x=>x.mag.length?x.mag.some(mag):r.hoofd&&!r.oud):[];
+  if(!b.length)return APPS;
+  // Een hoofdbeheerder ziet alleen het beheer; een functie ziet de gewone blokken erbij als dat recht aan staat
+  return !r.hoofd&&r.rechten.includes("gewoon")?[...APPS,...b.map(x=>x.naam==="Clubrecords"?{...x,naam:"Records beheren"}:x)]:b;
+}
+// Schermen waarop het portaal kan beginnen: [waarde, naam]
+const schermen=()=>[["home","Home"],...blokLijst().map(a=>[a.url.replace(/^#/,""),a.naam]),["agenda","Agenda"],["zoeken","Zoeken"],["meldingen","Meldingen"]];
+function naarBegin(){ // true: er wordt een andere app geopend
+  begin=false;const k=gebruiker.user_metadata?.start;
+  if(["agenda","zoeken","meldingen","tijden"].includes(k))history.replaceState(null,"",location.pathname+"#"+k);
+  else if(["clubrecords/","wedstrijdkosten/"].includes(k)){location.replace(k);return true}
+  else if(BEHEER.some(b=>b.url===k))straks=k;
+}
 function home(){
-  const apps=!klaar?[]:!D.admin?APPS:(D.rol?D.rol!=="semi":D.hoofd)?BEHEER:[...APPS,...BEHEER.map(b=>b.naam==="Clubrecords"?{...b,naam:"Records beheren"}:b)];
+  const apps=klaar?blokLijst():[];if(klaar)HVinger.home();
   $("blokken").innerHTML=apps.map(a=>`<a class="blok${a.let?.()?" attentie":""}" href="${a.url}">${svg(a.icoon)}<b>${esc(a.naam)}</b><small>${esc(a.info())}</small></a>`).join("")
     +'<div class="blok leeg" aria-hidden="true"></div>'.repeat(Math.max(apps.length%2,AANTAL-apps.length));
 }
@@ -274,15 +301,25 @@ $("meldUit").onclick=async e=>{
 
 const norm=s=>" "+String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim()+" ";
 function profiel(){
-  $("backupVak").hidden=!D.admin;$("herstelVak").hidden=!(D.admin&&D.hoofd);if(D.admin)toonLaatst();
+  $("backupVak").hidden=!mag("backup");$("herstelVak").hidden=!D.hoofd;if(mag("backup"))toonLaatst();
   $("wwUser").value=gebruiker.email;
+  $("startVak").hidden=!klaar;
+  if(klaar){const l=schermen(),k=gebruiker.user_metadata?.start;$("startKeuze").innerHTML=l.map(([w,n])=>`<option value="${esc(w)}">${esc(n)}</option>`).join("");$("startKeuze").value=l.some(([w])=>w===k)?k:"home"}
   $("gegevens").innerHTML=`<div><dt>Naam</dt><dd>${klaar?D.personen.map(p=>esc(p.naam)).join("<br>")||"Nog niet gekoppeld<small>Vraag een beheerder om je mailadres te koppelen.</small>":"Laden..."}</dd></div>
-    <div><dt>Mailadres</dt><dd>${esc(gebruiker.email)}</dd></div>${D.admin?`<div><dt>Rol</dt><dd>${D.hoofd?"Hoofdbeheerder":D.rol==="semi"?"Semi-beheerder":"Beheerder"}</dd></div>`:""}
+    <div><dt>Mailadres</dt><dd>${esc(gebruiker.email)}</dd></div>${D.hoofd||D.rechten?.functie?`<div><dt>Functie</dt><dd>${D.hoofd?"Hoofdbeheerder":esc(D.rechten.functie)}</dd></div>`:""}
     <p class="stil">Klopt je naam of mailadres niet? Geef het door aan een beheerder.</p>`;
   if(!D.records){$("mijnRecords").innerHTML=wacht();return}
   const namen=D.personen.map(p=>norm(p.naam)),r=D.records.filter(x=>namen.some(n=>norm(x.naam).includes(n))).sort((a,b)=>String(b.datum||"").localeCompare(String(a.datum||"")));
   $("mijnRecords").innerHTML=r.length?`<div class="lijst">${r.map(x=>recordRij(x,namen.length>1)).join("")}</div>`:'<p class="leegtekst">Er staan geen clubrecords op jouw naam.</p>';
 }
+
+$("startKeuze").onchange=async()=>{
+  const s=$("startKeuze"),msg=$("startMsg"),start=s.value,was=gebruiker.user_metadata?.start;s.disabled=true;msg.textContent="";
+  const {data,error}=await sb.auth.updateUser({data:{start}});
+  s.disabled=false;
+  if(error){s.value=schermen().some(([w])=>w===was)?was:"home";return meld(msg,fout(error))}
+  gebruiker=data.user;meld(msg,`Opgeslagen. Het portaal opent voortaan met ${s.selectedOptions[0].textContent}.`,true);
+};
 
 /* ---- Mijn tijden ---- */
 const SLAGEN=["Vrije slag","Rugslag","Schoolslag","Vlinderslag","Wisselslag"];
@@ -382,15 +419,16 @@ async function maakBackup(naam){
     // Lukt één onderdeel niet, dan komt er geen back-up: een halve is erger dan geen
     const tijdenAlle=await alles("hm_tijden","*").catch(e=>{if(["42P01","PGRST205"].includes(e.code))return null;throw e}); // null: tabel bestaat nog niet
     const [leden,wedstrijden,kosten,records,bh]=await Promise.all([alles("wk_personen","*"),alles("wk_wedstrijden","*"),alles("wk_kosten","*"),alles("records","*"),pak(sb.from("hm_beheerders").select("*"))]);
-    const L=new Map(leden.map(x=>[x.id,x])),R=new Map(bh.map(x=>[x.persoon_id,x.semi===false?"beheerder":"semi-beheerder"])),W=new Map(wedstrijden.map(x=>[x.id,x]));
+    const functies=D.rechten?.oud?null:await pak(sb.from("hm_functies").select("*").order("id"));
+    const L=new Map(leden.map(x=>[x.id,x])),R=new Map(bh.map(x=>[x.persoon_id,functies?functies.find(f=>f.id===x.functie_id)?.naam:x.semi===false?"beheerder":"semi-beheerder"])),W=new Map(wedstrijden.map(x=>[x.id,x]));
     const geld=n=>Number(n).toFixed(2).replace(".",","),op=k=>(a,b)=>String(a[k]||"").localeCompare(String(b[k]||""),"nl");
     const zip=maakZip([
-      ["leden.csv",csv(["Naam","Mailadres","Rol","Niet in keuzelijsten"],[...leden].sort(op("naam")).map(p=>[p.naam,p.email,R.get(p.id)||"lid",p.verborgen?"ja":"nee"]))],
+      ["leden.csv",csv(["Naam","Mailadres","Functie","Niet in keuzelijsten"],[...leden].sort(op("naam")).map(p=>[p.naam,p.email,R.get(p.id)||"lid",p.verborgen?"ja":"nee"]))],
       ["wedstrijden.csv",csv(["Datum","Naam","Plaats"],[...wedstrijden].sort(op("datum")).map(w=>[w.datum,w.naam,w.plaats]))],
       ["bedragen.csv",csv(["Datum","Wedstrijd","Naam","Bedrag","Opmerking"],kosten.map(k=>({k,w:W.get(k.wedstrijd_id)||{},p:L.get(k.persoon_id)||{}})).sort((a,b)=>op("datum")(a.w,b.w)||op("naam")(a.p,b.p)).map(({k,w,p})=>[w.datum,w.naam,p.naam,geld(k.bedrag),k.opmerking]))],
       ["clubrecords.csv",csv(["Categorie","Baan","Slag","Afstand","Naam","Tijd","Datum","Plaats"],[...records].sort((a,b)=>op("categorie")(a,b)||op("baan")(a,b)||op("slag")(a,b)||a.afstand-b.afstand).map(r=>[r.categorie,r.baan,r.slag,r.afstand,r.naam,r.tijd,r.datum,r.plaats]))],
       ...(tijdenAlle?[["tijden.csv",csv(["Naam","Categorie","Baan","Slag","Afstand","Tijd","Datum","Wedstrijd of plaats"],tijdenAlle.map(t=>({t,p:L.get(t.persoon_id)||{}})).sort((a,b)=>op("naam")(a.p,b.p)||op("datum")(a.t,b.t)).map(({t,p})=>[p.naam,t.categorie,t.baan,t.slag,t.afstand,t.tijd,t.datum,t.plaats]))]]:[]),
-      ["alles.json",JSON.stringify({gemaakt:new Date().toISOString(),wk_personen:leden,wk_wedstrijden:wedstrijden,wk_kosten:kosten,records,hm_beheerders:bh,...(tijdenAlle?{hm_tijden:tijdenAlle}:{})},null,1)]
+      ["alles.json",JSON.stringify({gemaakt:new Date().toISOString(),wk_personen:leden,wk_wedstrijden:wedstrijden,wk_kosten:kosten,records,hm_beheerders:bh,...(functies?{hm_functies:functies}:{}),...(tijdenAlle?{hm_tijden:tijdenAlle}:{})},null,1)]
     ]);
     const a=document.createElement("a");a.href=URL.createObjectURL(zip);a.download=naam;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     return {wk_personen:leden.length,wk_wedstrijden:wedstrijden.length,wk_kosten:kosten.length,records:records.length};
@@ -455,6 +493,7 @@ $("herstelKnop").onclick=async()=>{
 };
 
 /* ---- Start ---- */
+if(HMenu.verlopen)$("verlopen").hidden=false;
 HMenu.toon(false);zetModus(new URLSearchParams(location.search).has("nieuw")?"nieuw":"in");
 if(/error_code=|error=access_denied/.test(location.hash))meld($("loginMsg"),"Deze link is verlopen of al gebruikt. Probeer in te loggen: is je mailadres nog niet bevestigd, dan kun je daar een nieuwe mail aanvragen.");
 // setTimeout: geen Supabase-aanroepen binnen de melding zelf doen
