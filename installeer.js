@@ -25,7 +25,7 @@ const HInstall=(()=>{
     if(android)return{st:[[samsung?MENU:PUNT,`Tik op de knop met de drie ${samsung?"streepjes onderin":"puntjes"}`],[PLUS,samsung?"Kies <b>Pagina toevoegen aan</b> en dan <b>Startscherm</b>":"Kies <b>Toevoegen aan startscherm</b> of <b>App installeren</b>"],[GOED,"Tik op <b>Installeren</b> of <b>Toevoegen</b>"]]};
     return{st:[[PUNT,"Klik rechtsboven op de drie puntjes"],[SCHERM,edge?"Kies <b>Apps</b> en dan <b>Deze site installeren als app</b>":"Kies <b>Casten, opslaan en delen</b> en dan <b>Pagina installeren als app</b>"],[GOED,"Klik op <b>Installeren</b>"]]};
   }
-  const kop=(t,s)=>`<img src="icon-192.png?v=2" width="72" height="72" alt=""><h2 id="inTitel">${t}</h2>${s?`<p>${s}</p>`:""}`;
+  const kop=(t,s)=>`<img src="rond-192.png" width="72" height="72" alt=""><h2 id="inTitel">${t}</h2>${s?`<p>${s}</p>`:""}`;
   const open=h=>{const d=el("installeer");d.innerHTML=h;if(!d.open)d.showModal()};
   function toon(vanzelf){
     const later=`<button type="button" class="link" data-i="later">Nu niet</button>${vanzelf?'<p class="tip">Je kunt het later altijd nog doen via <b>Profiel</b>.</p>':""}`;
